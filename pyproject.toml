@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "webterm-tmux"
+version = "0.1.0"
+description = "A web terminal for tmux with real right-to-left and mixed text, made for Claude Code"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "MortyTech" }]
+keywords = ["terminal", "tmux", "rtl", "bidi", "persian", "arabic", "hebrew", "termux", "claude-code"]
+classifiers = [
+  "Environment :: Web Environment",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Android",
+  "Topic :: Terminals",
+]
+# Only pure-Python packages, so that pip never needs a compiler (Termux).
+dependencies = ["starlette>=0.40", "uvicorn>=0.35", "websockets>=14"]
+
+[project.scripts]
+webterm = "webterm.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/MortyTech/WebTerm"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/webterm"]

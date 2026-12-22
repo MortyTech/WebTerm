@@ -1,0 +1,166 @@
+"""Runs the real program with a private tmux and talks to it like a browser."""
+import http.client, json, os, shutil, socket, subprocess, sys, time
+
+import pytest
+from websockets.exceptions import InvalidStatus
+from websockets.sync.client import connect
+
+PASSWORD = "test-password-123"
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+
+
+class App:
+    def __init__(self, home):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.origin, self.cookie = f"http://localhost:{self.port}", ""
+        self.name = f"webterm-test-{self.port}"
+        self.env = {**os.environ, "WEBTERM_HOME": str(home), "WEBTERM_TMUX_SOCKET": self.name, "SHELL": "/bin/sh", "PS1": "$ "}
+        self.env.pop("TMUX", None)
+        self.home = home
+
+    def cli(self, *args, **kw):
+        return subprocess.run([sys.executable, "-m", "webterm", *args], env=self.env, capture_output=True, text=True, timeout=20, **kw)
+
+    def tmux(self, *args):
+        return subprocess.run(["tmux", "-u", "-L", self.name, *args], env=self.env, capture_output=True, text=True).stdout
+
+    def start(self):
+        self.process = subprocess.Popen([sys.executable, "-m", "webterm", "--listen", f"localhost:{self.port}"], env=self.env, stdin=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                return self.call("GET", "/")
+            except OSError:
+                time.sleep(0.1)
+        raise RuntimeError("did not start")
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait(10)
+
+    def call(self, method, path, body=None, origin=None, raw=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {"Host": f"localhost:{self.port}", "Cookie": self.cookie, "Origin": origin or self.origin}
+        c.request(method, path, raw if raw is not None else json.dumps(body) if body is not None else None, headers)
+        r = c.getresponse()
+        data = r.read()
+        if r.getheader("Set-Cookie"):
+            self.cookie = r.getheader("Set-Cookie").split(";")[0]
+        return r.status, data, r
+
+    def login(self):
+        assert self.call("POST", "/api/login", {"password": PASSWORD})[0] == 200
+
+    def terminal(self, sid, **kw):
+        headers = {"Cookie": self.cookie}
+        return connect(f"ws://localhost:{self.port}/ws?id={sid}&cols=90&rows=25", origin=kw.get("origin", self.origin), additional_headers=headers)
+
+
+@pytest.fixture
+def app(tmp_path):
+    a = App(tmp_path / "home")
+    assert a.cli("password", input=PASSWORD + "\n").returncode == 0
+    a.start()
+    yield a
+    a.stop()
+    a.tmux("kill-server")
+
+
+def read_until(ws, text, seconds=6):
+    seen, end = "", time.time() + seconds
+    while text not in seen and time.time() < end:
+        try:
+            m = ws.recv(timeout=0.5)
+        except TimeoutError:
+            continue
+        seen += m.decode(errors="replace") if isinstance(m, bytes) else ""
+    return seen
+
+
+def test_access(app):
+    assert app.call("GET", "/api/sessions")[0] == 401
+    assert app.call("POST", "/api/login", {"password": PASSWORD}, origin="http://evil.example")[0] == 403
+    assert app.call("GET", "/static/../config.json")[0] in (401, 404)
+    assert app.call("GET", "/static/%2e%2e/config.py")[0] == 404
+    with pytest.raises(InvalidStatus):
+        app.terminal("$0")
+    status, _, r = app.call("GET", "/")
+    assert status == 200 and "frame-ancestors 'none'" in r.getheader("Content-Security-Policy")
+    app.login()
+    with pytest.raises(InvalidStatus):
+        app.terminal("$0", origin="http://evil.example")
+    assert app.call("POST", "/api/logout", {})[0] == 200
+    assert app.call("GET", "/api/sessions")[0] == 401
+
+
+def test_login_is_limited(app):
+    codes = [app.call("POST", "/api/login", {"password": "wrong"})[0] for _ in range(9)]
+    assert codes == [401] * 8 + [429]
+
+
+def test_terminal(app):
+    app.login()
+    status, data, _ = app.call("POST", "/api/sessions", {"action": "new", "name": "کار one"})
+    sid = json.loads(data)["id"]
+    assert status == 200
+    with app.terminal(sid) as ws:
+        assert json.loads(ws.recv(timeout=5))["t"] == "states"
+        read_until(ws, "$ ")                              # older tmux drops what is typed before it is ready
+        ws.send("echo سلام-$((40+2)); stty size\r".encode())
+        seen = read_until(ws, "24 90")
+        assert "سلام" in seen and "-42" in seen and "24 90" in seen     # tmux may move the cursor in between
+        ws.send(json.dumps({"t": "size", "cols": 70, "rows": 20}))
+        time.sleep(0.5)
+        ws.send(b"stty size\r")
+        assert "19 70" in read_until(ws, "19 70")
+        ws.send(b"seq 200\r")
+        read_until(ws, "200")
+        ws.send(json.dumps({"t": "scroll", "lines": 10, "col": 1, "row": 1}))
+        time.sleep(0.8)
+        assert app.tmux("display-message", "-p", "#{pane_in_mode} #{scroll_position}").split() == ["1", "10"]
+        ws.send("not json")
+        ws.send(json.dumps({"t": "size"}))
+    time.sleep(0.5)
+    assert app.tmux("list-clients") == ""                 # leaving detaches
+    assert [s["name"] for s in json.loads(app.call("GET", "/api/sessions")[1])] == ["کار one"]
+    assert app.call("POST", "/api/sessions", {"action": "rename", "id": sid, "name": "a:b"})[0] == 400
+    assert app.call("POST", "/api/sessions", {"action": "kill", "id": sid})[0] == 200
+    assert json.loads(app.call("GET", "/api/sessions")[1]) == []
+
+
+def test_images(app):
+    app.login()
+    status, data, _ = app.call("POST", "/api/upload", raw=PNG)
+    path = json.loads(data)["path"]
+    assert status == 200 and open(path, "rb").read() == PNG and os.stat(path).st_mode & 0o777 == 0o600
+    assert app.call("POST", "/api/upload", raw=b"<script>")[0] == 415
+
+
+def test_restore_after_reboot(app, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "یک", "-c", str(work))
+    app.tmux("split-window", "-t", "یک", "-c", "/")
+    code = "import webterm.sessions as s, webterm.server as v, webterm.config as c; s.save(v.TMUX, c.SESSIONS)"
+    subprocess.run([sys.executable, "-c", code], env=app.env, check=True)
+    app.stop()
+    app.tmux("kill-server")
+    f = app.home / "sessions.json"
+    assert f.stat().st_mode & 0o777 == 0o600
+    data = json.loads(f.read_text())
+    app.start()
+    assert app.tmux("list-sessions") == ""                # same boot: nothing comes back
+    app.stop()
+    f.write_text(json.dumps({**data, "boot": "earlier"}))
+    app.start()
+    panes = app.tmux("list-panes", "-a", "-F", "#{session_name} #{pane_current_path}").splitlines()
+    assert sorted(panes) == sorted([f"یک {os.path.realpath(work)}", "یک /"])
+
+
+def test_command_line(tmp_path):
+    a = App(tmp_path / "home")
+    assert "not on this device" in a.cli("--listen", "0.0.0.0:8080").stderr
+    assert "name:port" in a.cli("--listen", "nonsense").stderr
+    assert "at least 12" in a.cli("password", input="short\n").stderr
+    assert not (a.home / "config.json").exists()

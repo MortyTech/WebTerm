@@ -1,0 +1,98 @@
+# WebTerm
+
+A terminal in your browser for your **tmux** sessions, with real right-to-left text. Persian, Arabic and Hebrew start on the right, English stays on the left, and mixed lines read correctly. Made for long Claude Code sessions, useful for everything else.
+
+![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
+
+- **Right-to-left and mixed text**, also inside tables and while you type
+- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors, names
+- **Sessions come back after a reboot**: windows, panes, folders and Claude Code conversations
+- **Claude Code alerts** when it finishes or needs an answer
+- **Paste or drop an image** to give its path to the program
+- **12 themes**, light and dark, with readable colors in each
+- **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
+
+Closing the page never stops anything: tmux keeps your sessions running.
+
+## Install
+
+You need Python 3.10 or newer and tmux.
+
+**Linux and macOS** (with [uv](https://docs.astral.sh/uv/) or pipx)
+
+```sh
+uv tool install webterm-tmux      # or: pipx install webterm-tmux
+webterm
+```
+
+**Android**, in [Termux](https://f-droid.org/packages/com.termux/)
+
+```sh
+pkg install python tmux
+pip install webterm-tmux
+webterm
+```
+
+The first start asks for a password. Then open <http://localhost:7443>.
+
+The newest code, without PyPI: `pip install https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip`
+
+## Use
+
+| Command | |
+|---|---|
+| `webterm` | Start it here. `Ctrl+C` stops WebTerm, not your sessions. |
+| `webterm --open` | Also open the browser |
+| `webterm --listen localhost:9000` | Use another address on this device (remembered) |
+| `webterm install` | Start now and at every boot or login (systemd, launchd or Termux:Boot) |
+| `webterm uninstall` | Undo that |
+| `webterm password` | Change the password |
+
+To end a session for good, choose **End** in the `+` menu or type `exit` in it. It is forgotten after about two minutes and does not come back after a reboot. The `×` on a tab only closes the tab.
+
+Settings, images and the list of sessions are in `~/.webterm`.
+
+### Android notes
+
+- Android stops apps in the background. Run `termux-wake-lock` and turn off battery optimization for Termux.
+- `webterm install` needs the [Termux:Boot](https://f-droid.org/packages/com.termux.boot/) app, opened once.
+- In Chrome, use **Add to Home screen** to open WebTerm like an app.
+
+## Open it from another device
+
+WebTerm is a full shell on your machine, so it only listens on the device itself. To reach it from elsewhere, use one of these:
+
+- **SSH tunnel:** `ssh -L 7443:localhost:7443 you@server`, then open <http://localhost:7443>.
+- **HTTPS proxy:** start it once with `webterm --behind-https` and put nginx, Caddy or similar in front. Limit who can connect, for example to your VPN address.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name terminal.example.com;
+    # ssl_certificate ...; ssl_certificate_key ...;
+    allow 203.0.113.7;   # your address
+    deny all;
+    client_max_body_size 25m;
+    location / {
+        proxy_pass http://127.0.0.1:7443;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+## Development
+
+```sh
+pip install -e . pytest
+pytest tests                    # needs tmux
+node --test tests/static.test.js
+python tests/browser.py         # needs playwright and Chromium
+```
+
+## License
+
+MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and the [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font (OFL 1.1).

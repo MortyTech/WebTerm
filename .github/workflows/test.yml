@@ -1,0 +1,33 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: if [ "$RUNNER_OS" = macOS ]; then brew install tmux; else sudo apt-get update -qq && sudo apt-get install -y tmux; fi
+      - run: pip install . pytest
+      - run: pytest -q tests
+      - run: node --test tests/static.test.js
+      - name: Install as a service
+        run: |
+          as=""; if [ "$RUNNER_OS" = Linux ]; then as="sudo env PATH=$PATH"; fi
+          echo a-password-for-the-test | $as webterm install
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:7443/ | grep -q WebTerm
+          $as webterm uninstall
+          sleep 2
+          if curl -fsS http://localhost:7443/ >/dev/null 2>&1; then echo "still running"; exit 1; fi

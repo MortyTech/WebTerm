@@ -1,0 +1,128 @@
+"""Checks the page in Chromium, as a computer and as a phone. Run: python tests/browser.py [folder for screenshots]
+Needs: pip install playwright && playwright install chromium"""
+import json, sys, tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from test_server import PASSWORD, App
+
+shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+failed = []
+
+
+def check(name, ok, info=""):
+    print("PASS" if ok else "FAIL", name, "" if ok else info, flush=True)
+    if not ok:
+        failed.append(name)
+
+
+def text(page):
+    return page.evaluate("active.rows.map(r => r.textContent.trimEnd()).join('\\n')")
+
+
+def enter(page, app):
+    page.goto(app.origin)
+    page.fill("#password", PASSWORD)
+    page.click("#login button")
+    page.wait_for_selector("#menu .row")
+
+
+def shot(page, name):
+    if shots:
+        page.screenshot(path=str(shots / name))
+
+
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
+    app = App(Path(folder) / "home")
+    assert app.cli("password", input=PASSWORD + "\n").returncode == 0
+    app.start()
+    browser = p.chromium.launch()
+    try:
+        app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "پروژه", "-c", "/", "env PS1='$ ' sh")
+        app.tmux("new-session", "-d", "-s", "server", "-c", "/", "env PS1='$ ' sh")
+        app.tmux("set", "-g", "status-right", "")
+        demo = Path(folder) / "demo"
+        demo.write_text("Plain English stays left to right.\nسلام! این خط فارسی از راست شروع می‌شود.\n"
+                        "الان داخل tmux برنامهٔ claude را باز کردم و version 2 را نصب کردم.\n"
+                        "\x1b[32m✔\x1b[0m build finished   \x1b[33m2 warnings\x1b[0m   https://github.com/MortyTech/WebTerm\n\n"
+                        "┌───────────┬─────────┬──────────────────┐\n│ نام       │ status  │ توضیح            │\n├───────────┼─────────┼──────────────────┤\n"
+                        "│ سرور اصلی │ \x1b[32mrunning\x1b[0m │ همه چیز درست است │\n│ پشتیبان   │ \x1b[31mstopped\x1b[0m │ دیشب خاموش شد    │\n└───────────┴─────────┴──────────────────┘\n\n")
+        # computer
+        page = browser.new_page(viewport={"width": 1100, "height": 520}, device_scale_factor=2)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        enter(page, app)
+        page.click("#menu >> text=server")
+        page.click("#add")
+        page.click("#menu >> text=پروژه")
+        page.wait_for_timeout(700)
+        page.keyboard.type(f"clear; cat {demo}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(700)
+        t = text(page)
+        check("output", "سلام! این خط فارسی از راست شروع می‌شود." in t, t)
+        check("Persian on the right", page.evaluate("[...document.querySelectorAll('b.rtl i')].some(i => i.getBoundingClientRect().right > innerWidth - 20)"))
+        edges = page.evaluate("""() => active.rows.filter(r => /^[┌├└│]/.test(r.textContent)).map(r => {
+          const m = r.map.filter(m => /[┐┤┘│]/.test(m.node.data.substr(m.at, m.len))).at(-1), range = document.createRange();
+          range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
+          const q = range.getBoundingClientRect(); return (q.left + q.right) / 2; })""")
+        check("table lines meet", len(edges) == 6 and max(edges) - min(edges) < 1.5, edges)
+        shot(page, "dark.png")
+        page.evaluate("setTheme('paper')")
+        page.wait_for_timeout(200)
+        shot(page, "light.png")
+        page.keyboard.press("Control+Digit1")
+        check("Ctrl+1", page.evaluate("active.name") == "server")
+        check("no key bar on a computer", not page.locator("#keys").is_visible() and page.locator("#theme").is_visible())
+        page.close()
+        # phone
+        phone = browser.new_context(**p.devices["Pixel 7"])
+        page = phone.new_page()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        enter(page, app)
+        page.tap("#menu >> text=پروژه")
+        page.wait_for_timeout(800)
+        check("fits the phone", page.evaluate("document.documentElement.scrollWidth <= innerWidth && active.term.cols >= 40"), page.evaluate("active.term.cols"))
+        page.tap(".screen:not(.hide)")
+        page.wait_for_timeout(200)
+        check("tap focuses the terminal", page.evaluate("document.activeElement === active.term.textarea"))
+        page.keyboard.type("echo one")
+        page.tap("#keys >> text=Ctrl")
+        page.keyboard.type("u")
+        page.keyboard.type("echo n-$((40+2)) سلام")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        t = text(page)
+        check("sticky Ctrl and typing", "n-42 سلام" in t and "one" not in t.split("n-42")[0].split("\n")[-1], t)
+        check("Ctrl goes off again", page.get_attribute("#keys [data-ctrl]", "aria-pressed") == "false")
+        page.tap("#keys >> text=↑")
+        page.wait_for_timeout(300)
+        page.tap("#keys >> text=^C")
+        check("keyboard stays open", page.evaluate("document.activeElement === active.term.textarea"))
+        page.keyboard.type("clear; seq 200")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        page.evaluate("""() => { const el = active.el, at = y => new Touch({identifier: 1, target: el, clientX: 100, clientY: y});
+          const fire = (type, y) => el.dispatchEvent(new TouchEvent(type, {touches: [at(y)], bubbles: true, cancelable: true}));
+          fire('touchstart', 200); for (let y = 220; y <= 500; y += 20) fire('touchmove', y); }""")
+        page.wait_for_timeout(700)
+        check("swipe scrolls back", "200" not in text(page).split(), text(page)[-80:])
+        page.tap("#keys >> text=^C")
+        page.keyboard.type(f"clear; cat {demo}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        shot(page, "phone.png")
+        page.tap("#more")
+        page.tap("#theme")
+        page.tap("#themes >> text=Dracula")
+        page.wait_for_timeout(200)
+        check("menu and themes on a phone", page.evaluate("theme.id") == "dracula")
+        r = page.evaluate("fetch('/static/manifest.webmanifest').then(r => r.json())")
+        check("installable", all(page.evaluate("u => fetch(u).then(r => r.ok)", i["src"]) for i in r["icons"]))
+        check("no page errors", not errors, errors)
+    finally:
+        browser.close()
+        app.stop()
+        app.tmux("kill-server")
+sys.exit(len(failed))

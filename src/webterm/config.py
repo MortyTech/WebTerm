@@ -1,0 +1,77 @@
+"""Settings in ~/.webterm (or $WEBTERM_HOME)."""
+import hashlib, hmac, ipaddress, json, os, re, secrets, socket, sys
+from pathlib import Path
+
+HOME = Path(os.environ.get("WEBTERM_HOME") or Path.home() / ".webterm")
+CONFIG = HOME / "config.json"
+IMAGES = HOME / "images"            # pasted and dropped pictures
+SESSIONS = HOME / "sessions.json"   # for restoring after a reboot
+LOG = HOME / "webterm.log"
+MAC = sys.platform == "darwin"
+TERMUX = "com.termux" in os.environ.get("PREFIX", "")
+MIN_PASSWORD = 12
+
+
+class ConfigError(Exception):
+    pass
+
+
+def load():
+    try:
+        return json.loads(CONFIG.read_text())
+    except FileNotFoundError:
+        return {"host": "localhost", "port": 7443, "scheme": "http", "password": ""}
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"Can't read {CONFIG}: {e}")
+
+
+def private_write(path, text):
+    """Write a file only this user can read, without ever leaving half of it."""
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
+def save(config):
+    private_write(CONFIG, json.dumps(config, indent=2) + "\n")
+
+
+def hash_password(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    return salt.hex() + ":" + hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+
+
+def check_password(password, stored):
+    if ":" not in stored:
+        return False
+    return hmac.compare_digest(hash_password(password, bytes.fromhex(stored.split(":")[0])), stored)
+
+
+def loopback(name):
+    """The local IP behind a name. The page is a full shell without HTTPS, so other
+    devices may only reach it through an HTTPS proxy or an SSH tunnel."""
+    if name == "localhost" or name.endswith(".localhost"):
+        return "127.0.0.1"
+    try:
+        ips = {a[4][0] for a in socket.getaddrinfo(name, None, type=socket.SOCK_STREAM)}
+    except (OSError, UnicodeError):
+        raise ConfigError(f"Can't find the address {name}")
+    if not all(ipaddress.ip_address(ip.split("%")[0]).is_loopback for ip in ips):
+        raise ConfigError(f"{name} is not on this device. Use localhost, 127.0.0.1 or a name that points to it.")
+    return sorted(ips)[0]
+
+
+def parse_address(text):
+    name, _, port = text.strip().removeprefix("http://").rstrip("/").rpartition(":")
+    if not port.isdigit() or not 1024 <= int(port) <= 65535 or not re.fullmatch(r"[A-Za-z0-9.-]+", name):
+        raise ConfigError("Write the address as name:port, for example localhost:7443 (port 1024 to 65535)")
+    loopback(name)
+    return name.lower(), int(port)
+
+
+def url(config):
+    return f"http://{config['host']}:{config['port']}"

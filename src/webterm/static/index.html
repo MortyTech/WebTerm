@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="theme-color" content="#0e1014">
+<title>WebTerm</title>
+<link rel="icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<form id="login" hidden>
+  <h1>WebTerm</h1>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button>Log in</button>
+  <p id="login-error" role="alert"></p>
+</form>
+<div id="app" hidden>
+  <header>
+    <div id="tabs" role="tablist"></div>
+    <button id="add" title="Open a session" aria-label="Open a session">+</button>
+    <span class="grow"></span>
+    <button id="more" aria-label="More" aria-expanded="false">⋯</button>
+    <div id="tools">
+    <button id="alerts" title="Notify me when Claude finishes or asks something" aria-pressed="false">Alerts</button>
+    <button id="smaller" title="Smaller text">A−</button>
+    <button id="bigger" title="Larger text">A+</button>
+    <button id="direction" title="Automatic text direction" aria-pressed="true">Auto RTL</button>
+    <button id="theme" popovertarget="themes" title="Color theme" aria-haspopup="menu">Theme ▾</button>
+    <button id="logout">Log out</button>
+    </div>
+  </header>
+  <div id="menu" popover></div>
+  <div id="themes" popover role="menu" aria-label="Color theme"></div>
+  <div id="colors" popover="manual" aria-label="Tab color"></div>
+  <main id="screens"></main>
+  <div id="keys" role="toolbar" aria-label="Terminal keys"></div>
+  <div id="toast" role="status" hidden></div>
+</div>
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/bidi.js"></script>
+<script src="/static/themes.js"></script>
+<script src="/static/links.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
