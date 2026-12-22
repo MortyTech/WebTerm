@@ -1,5 +1,7 @@
 # WebTerm
 
+> **In loving memory of [Saber Rastikerdar](https://github.com/rastikerdar) (صابر راستی‌کردار, 1986–2023)**, who designed Vazirmatn, Sahel, Samim, Shabnam, Parastoo, Gandom, Tanha, Nahid and Vazir Code, and gave them all to the world for free. Every Persian word in WebTerm is written with one of these fonts. Thank you, Saber.
+
 A terminal in your browser for your **tmux** sessions, with real right-to-left text. Persian, Arabic and Hebrew start on the right, English stays on the left, and mixed lines read correctly. Made for long Claude Code sessions, useful for everything else.
 
 ![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
