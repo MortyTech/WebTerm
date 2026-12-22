@@ -506,6 +506,9 @@ async function addImages(files) {
       const data = await r.json().catch(() => ({}));
       if (r.status === 401) showLogin();
       if (!r.ok) throw new Error(data.error || "Upload failed");
+      // A phone may drop the connection while its gallery is open.
+      for (let i = 0; i < 40 && tab.ws?.readyState !== 1; i++) await new Promise(done => setTimeout(done, 250));
+      if (tab.ws?.readyState !== 1) throw new Error("Not connected. Try again.");
       tab.term.paste(data.path);
       tab.term.input(" ");
       toast("Image added");
@@ -674,13 +677,17 @@ function withCtrl(d) {
   setCtrl(false);
   return /^[a-z@[\\\]^_]$/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d;
 }
-const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
+const picker = document.createElement("input");
+picker.type = "file"; picker.multiple = true; picker.accept = "image/png,image/jpeg,image/gif,image/webp";
+picker.onchange = () => { addImages(picker.files); picker.value = ""; };
+const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["📎", "", "Add an image"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
   ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["/", "/"], ["|", "|"]];
 $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
   const b = button(label, title || label, () => {
     if (!active) return;
     if (label === "⌨") return document.activeElement === active.term.textarea && $("app").clientHeight < screen.height * 0.7
       ? active.term.textarea.blur() : active.openKeyboard();
+    if (label === "📎") return picker.click();
     if (!seq) return setCtrl(!ctrlOn);
     active.term.input(seq.startsWith("Arrow") ? active.arrow(seq) : seq);
   });

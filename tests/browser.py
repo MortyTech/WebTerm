@@ -104,6 +104,17 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_timeout(300)
         page.tap("#keys >> text=^C")
         check("keyboard stays open", page.evaluate("document.activeElement === active.term.textarea"))
+        page.keyboard.type("clear; ls -d ")
+        with page.expect_file_chooser() as chooser:
+            page.tap("#keys >> text=📎")
+        icons = Path(__file__).parent.parent / "src/webterm/static"
+        chooser.value.set_files([icons / "icon-192.png", icons / "icon-512.png"])
+        page.wait_for_timeout(1000)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        t, saved = text(page).replace("\n", ""), sorted((app.home / "images").glob("image-*.png"))
+        check("images from the gallery", len(saved) == 2 and {f.read_bytes() for f in saved} == {(icons / n).read_bytes() for n in ("icon-192.png", "icon-512.png")}
+              and all(f.name in t for f in saved) and "No such file" not in t, t)
         page.keyboard.type("clear; seq 200")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
