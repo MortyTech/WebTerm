@@ -156,6 +156,13 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.keyboard.press("Enter")
         page.wait_for_timeout(400)
         check("deleting", "gone-2" in text(page).split() and "abc" not in text(page), text(page))
+        page.keyboard.type("clear; echo A,  b. C! 'x y'")            # keys with a real key code
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(400)
+        page.evaluate("sentBytes.length = 0")
+        page.keyboard.type("a B, c.")
+        check("every key is sent once", page.evaluate("String.fromCharCode(...sentBytes)") == "a B, c.", page.evaluate("String.fromCharCode(...sentBytes)"))
+        page.keyboard.press("Enter")
         page.set_viewport_size({"width": 412, "height": 420})
         page.wait_for_timeout(500)
         box = page.evaluate("(() => { const c = document.querySelector('.screen:not(.hide) .cursor').getBoundingClientRect(), k = document.querySelector('#keys').getBoundingClientRect(); return [c.bottom, k.top, k.bottom]; })()")

@@ -194,7 +194,8 @@ class Tab {
     navigator.virtualKeyboard?.show();
   }
   onKey(e) {
-    if (touch && (e.keyCode === 229 || e.isComposing)) return false;     // see phoneTyping
+    // Anything that also writes in the field is sent from there, see phoneTyping.
+    if (touch && (e.keyCode === 229 || e.isComposing || e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey)) return false;
     if (e.type === "keydown") this.keyDone?.();
     let seq = "";
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) seq = "\x1b\r";
