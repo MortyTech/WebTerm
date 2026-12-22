@@ -827,8 +827,9 @@ async function copySelection() {
   if (!text.trim() || !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
   if (text === copied) return;
   copied = text;
+  // Safari allows this only right inside the mouse event, so nothing may wait before it.
   try { await navigator.clipboard.writeText(text); toast("Copied"); }
-  catch { copied = ""; }                 // the usual copy command still works
+  catch { if (document.execCommand("copy")) toast("Copied"); else copied = ""; }
 }
 // Dragging selects. The browser takes the blank margin right of a Persian line for the end of
 // the text, though it is the start: so keep every point of the drag on the letters.
@@ -861,6 +862,6 @@ document.addEventListener("mousemove", e => {
 document.addEventListener("mouseup", () => { drag = null; }, true);
 let selecting = false, selectTimer;
 document.addEventListener("mousedown", e => { selecting = e.button === 0 && !!e.target.closest?.(".grid,.screen"); if (selecting) copied = ""; }, true);
-document.addEventListener("mouseup", e => { if (selecting && e.button === 0) { selecting = false; setTimeout(copySelection); } }, true);
+document.addEventListener("mouseup", e => { if (selecting && e.button === 0) { selecting = false; copySelection(); } }, true);
 // On a phone the selection changes with its handles: copy when it rests.
 if (touch) document.addEventListener("selectionchange", () => { clearTimeout(selectTimer); selectTimer = setTimeout(copySelection, 600); });
