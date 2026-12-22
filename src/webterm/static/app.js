@@ -384,7 +384,6 @@ class Tab {
       const over = widths.reduce((n, w) => n + w, 0) - room;
       if (over <= 0.5) continue;
       const spill = Math.min(over, box.blank * cell.w), left = over - spill, last = widths.at(-1);
-      if (spill) box.style.overflow = "visible";
       if (left <= 0.5) continue;
       const fit = 1 - left / last;
       if (fit < 0.75) { box.firstChild.style.transform = `scaleX(${(room + spill) / (room + over)})`; continue; }

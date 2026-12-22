@@ -156,6 +156,12 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
             before = now
         check("typed words stay in place", len(before) >= len(line) and not moved, (len(before), len(moved), moved[:4]))
         page.tap("#keys >> text=^C")
+        # tall and deep letters must not be cut off by the row
+        page.evaluate("active.term.paste('clear; echo آگچژیِلًأ عمیق حجّ')")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(400)
+        check("letters are not cut off", page.evaluate("[...document.querySelectorAll('.screen:not(.hide) .r, .screen:not(.hide) b.rtl')].every(e => getComputedStyle(e).overflow === 'visible')"))
+        shot(page, "../.work/tall.png")
         page.keyboard.type("clear; seq 200")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
