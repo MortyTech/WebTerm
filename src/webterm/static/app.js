@@ -376,12 +376,25 @@ class Tab {
       this.keys[y] = key;
       this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
     }
-    // Persian letters are not monospaced. Programs break lines by counting columns, so a piece
-    // must be as wide as its columns: widen the spaces, or squeeze it if it overflows.
-    const wide = fresh.map(b => [b.firstChild, b.clientWidth, b.firstChild.getBoundingClientRect().width, b.columns * cell.w, b.spaces]);
-    for (const [i, room, need, want, spaces] of wide) {
-      if (need > room) i.style.transform = `scaleX(${room / need})`;
-      else if (spaces && need < want) i.style.wordSpacing = Math.min((want - need) / spaces, 1.5 * cell.w) + "px";
+    // Persian letters are not monospaced. Programs break lines by counting columns, so every word
+    // starts at its column: the space before it takes up the difference. A space depends only on
+    // the text before it, so words already written stay in place while typing.
+    const wide = fresh.map(b => [b.clientWidth, b.words.map(w => [w, [...w.node.getClientRects()].reduce((n, q) => n + q.width, 0)])]);
+    for (const [room, words] of wide) {
+      let used = 0, want = 0;
+      for (const [w, width] of words) {
+        const before = used;
+        used += width; want += w.columns * cell.w;
+        if (w.space) {
+          const gap = Math.max(-0.45 * cell.w, Math.min(want - used, 1.5 * cell.w));
+          w.node.style.wordSpacing = gap + "px";
+          used += gap;
+        } else if (used > room && w === words.at(-1)[0]) {
+          // No room at the end of a full line: squeeze this word, never the ones before it.
+          const s = w.node.style, fit = Math.max(0.5, (room - before) / width);
+          s.display = "inline-block"; s.transformOrigin = "right"; s.transform = `scaleX(${fit})`; s.marginLeft = -width * (1 - fit) + "px";
+        }
+      }
     }
     this.placeCursor(curX, curY);
   }
@@ -398,13 +411,13 @@ class Tab {
       let end = p.to;
       while (end > p.from && cells[end - 1].c === " " && cells[end - 1].bg === last.bg && cells[end - 1].plain && cells[end - 1].x >= curX) end--;
       if (last.bg) box.style.background = last.bg;
-      this.spans(inner, cells, p.from, end, row, false);
-      box.columns = cells.slice(p.from, end).reduce((n, x) => n + x.w, 0);
-      box.spaces = cells.slice(p.from, end).filter(x => x.c === " ").length;
+      box.words = this.spans(inner, cells, p.from, end, row, false);
       box.append(inner); row.append(box); fresh.push(box);
     }
   }
+  // Off the grid, a span ends after each space, so that every space can have its own width.
   spans(parent, cells, from, to, row, grid) {
+    const words = [];
     for (let i = from; i < to;) {
       const start = i, css = cells[i].css;
       // On the grid, wide and unusual characters get their exact cell width.
@@ -412,7 +425,7 @@ class Tab {
       const node = document.createTextNode("");
       let text = "";
       do { row.map.push({ x: cells[i].x, w: cells[i].w, node, at: text.length, len: cells[i].c.length }); text += cells[i++].c; }
-      while (!odd && i < to && cells[i].css === css && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
+      while (!odd && i < to && cells[i].css === css && (grid || cells[i - 1].c !== " ") && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
       node.data = text;
       const s = document.createElement("span");
       if (css) s.style.cssText = css;
@@ -422,7 +435,9 @@ class Tab {
         s.style.transform = `scaleX(${boxScale})`; s.style.transformOrigin = "left";
       }
       s.append(node); parent.append(s);
+      if (!grid) words.push({ node: s, columns: cells.slice(start, i).reduce((n, x) => n + x.w, 0), space: cells[i - 1].c === " " });
     }
+    return words;
   }
   placeCursor(x, y) {
     const map = this.rows[y]?.map || [], n = map.findIndex(m => x >= m.x && x < m.x + m.w);

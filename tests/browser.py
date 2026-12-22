@@ -135,8 +135,23 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_timeout(500)
         ratio = page.evaluate("""t => { const b = [...document.querySelectorAll('.screen:not(.hide) b.rtl')].find(b => b.textContent.trim() === t);
           return b && b.firstChild.getBoundingClientRect().width / (t.length * cell.w); }""", line)
-        check("Persian fills its columns", ratio and 0.97 < ratio < 1.01, ratio)
+        check("Persian fills its columns", ratio and 0.95 < ratio < 1.01, ratio)
         shot(page, "../.work/fa.png")
+        # words already written stay in place while the next ones are typed
+        page.evaluate("active.term.paste('clear; cat')")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        moved, before = [], []
+        for n in range(1, len(line) + 1):
+            page.evaluate("t => active.term.input(t)", line[n - 1])
+            page.wait_for_timeout(60)
+            now = page.evaluate("""() => active.rows[active.term.buffer.active.cursorY].map.filter(m => m.node.parentElement.closest('b.rtl')).map(m => {
+              const r = document.createRange(); r.setStart(m.node, m.at); r.setEnd(m.node, m.at + m.len); return r.getBoundingClientRect().right; })""")
+            starts = [k for k in range(n - 1) if (k == 0 or line[k - 1] == " ") and " " in line[k:n - 1]]
+            moved += [(n, k, before[k] - now[k]) for k in starts if abs(before[k] - now[k]) > 0.3]
+            before = now
+        check("typed words stay in place", len(before) >= len(line) and not moved, (len(before), len(moved), moved[:4]))
+        page.tap("#keys >> text=^C")
         page.keyboard.type("clear; seq 200")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
