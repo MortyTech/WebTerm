@@ -8,6 +8,7 @@ A terminal in your browser for your **tmux** sessions, with real right-to-left t
 - **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors, names
 - **Sessions come back after a reboot**: windows, panes, folders and Claude Code conversations
 - **Claude Code alerts** when it finishes or needs an answer
+- **Selecting text copies it**
 - **Paste or drop an image** to give its path to the program
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen

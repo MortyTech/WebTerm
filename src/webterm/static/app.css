@@ -94,3 +94,4 @@ html,body{overscroll-behavior:none}
 @media (pointer:coarse){.engine textarea{font-size:16px!important}}   /* smaller makes iPhones zoom in */
 /* Letters may reach a little out of their row. The screen itself cuts off the rest. */
 .r,.r>b.rtl{overflow:visible}
+.cursor{pointer-events:none}

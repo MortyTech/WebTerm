@@ -817,5 +817,50 @@ start().catch(showLogin);
 document.addEventListener("copy", e => {   // drop the blanks that pad every terminal row
   if (document.activeElement?.closest("textarea,input") || getSelection().isCollapsed) return;
   e.preventDefault();
-  e.clipboardData.setData("text/plain", getSelection().toString().replace(/[ \t]+$/gm, ""));
+  e.clipboardData.setData("text/plain", selectedText());
 });
+const selectedText = () => getSelection().toString().replace(/[ \t]+$/gm, "");
+// Like iTerm: selecting text in the terminal also copies it.
+let copied = "";
+async function copySelection() {
+  const s = getSelection(), text = s.isCollapsed ? "" : selectedText();
+  if (!text.trim() || !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
+  if (text === copied) return;
+  copied = text;
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch { copied = ""; }                 // the usual copy command still works
+}
+// Dragging selects. The browser takes the blank margin right of a Persian line for the end of
+// the text, though it is the start: so keep every point of the drag on the letters.
+let drag = null;
+function letterAt(e) {
+  const g = active.grid.getBoundingClientRect(), { cols, rows } = active.term;
+  const x = Math.min(Math.max(e.clientX, g.left + 1), g.left + cols * cell.w - 1);
+  const y = Math.min(Math.max(e.clientY, g.top + 1), g.top + rows * cell.h - 1);
+  const p = document.caretPositionFromPoint?.(x, y), r = p ? null : document.caretRangeFromPoint?.(x, y);
+  const node = p ? p.offsetNode : r?.startContainer;
+  return node && active.grid.contains(node) ? [node, p ? p.offset : r.startOffset] : null;
+}
+document.addEventListener("mousedown", e => {
+  drag = null;
+  if (touch || !active || e.button || e.detail !== 1 || e.shiftKey || !e.target.closest?.(".screen")) return;
+  const from = letterAt(e);
+  if (!from) return;
+  e.preventDefault();
+  getSelection().removeAllRanges();
+  document.activeElement?.blur();
+  drag = { from, x: e.clientX, y: e.clientY };
+});
+document.addEventListener("mousemove", e => {
+  if (!drag) return;
+  if (!(e.buttons & 1)) { drag = null; return; }
+  if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  const to = drag.from[0].isConnected && letterAt(e);
+  if (to) { drag.on = true; getSelection().setBaseAndExtent(...drag.from, ...to); }
+});
+document.addEventListener("mouseup", () => { drag = null; }, true);
+let selecting = false, selectTimer;
+document.addEventListener("mousedown", e => { selecting = e.button === 0 && !!e.target.closest?.(".grid,.screen"); if (selecting) copied = ""; }, true);
+document.addEventListener("mouseup", e => { if (selecting && e.button === 0) { selecting = false; setTimeout(copySelection); } }, true);
+// On a phone the selection changes with its handles: copy when it rests.
+if (touch) document.addEventListener("selectionchange", () => { clearTimeout(selectTimer); selectTimer = setTimeout(copySelection, 600); });
