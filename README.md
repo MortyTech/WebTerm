@@ -24,10 +24,11 @@ Closing the page never stops anything: tmux keeps your sessions running.
 
 You need Python 3.10 or newer and tmux.
 
-**Linux and macOS** (with [uv](https://docs.astral.sh/uv/) or pipx)
+**Linux and macOS**, with [uv](https://docs.astral.sh/uv/) or pipx
 
 ```sh
-uv tool install webterm-tmux      # or: pipx install webterm-tmux
+uv tool install https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip
+# or: pipx install https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip
 webterm
 ```
 
@@ -35,13 +36,19 @@ webterm
 
 ```sh
 pkg install python tmux
-pip install webterm-tmux
+pip install https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip
 webterm
 ```
 
 The first start asks for a password. Then open <http://localhost:7443>.
 
-The newest code, without PyPI: `pip install https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip`
+**Update** to the newest version with one of these, then start `webterm` again:
+
+```sh
+uv tool install --reinstall https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip
+pipx install --force https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip
+pip install --force-reinstall --no-deps https://github.com/MortyTech/WebTerm/archive/refs/heads/main.zip   # Termux
+```
 
 ## Use
 
