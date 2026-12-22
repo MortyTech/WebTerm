@@ -16,6 +16,12 @@ A terminal in your browser for your **tmux** sessions, with real right-to-left t
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
 
+**On a phone:**
+
+<img src="https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/phone.png" width="300" alt="WebTerm on a phone, dark theme"> <img src="https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/phone-light.png" width="300" alt="WebTerm on a phone, light theme">
+
+**Persian fonts:**
+
 ![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
 
 Closing the page never stops anything: tmux keeps your sessions running.

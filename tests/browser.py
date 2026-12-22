@@ -298,7 +298,21 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
+        small = Path(folder) / "small"
+        small.write_text("\x1b[36m❯\x1b[0m سلام! تست‌ها رو اجرا کن\n\n\x1b[32m●\x1b[0m همهٔ تست‌ها قبول شدن.\n  فقط فایل config.py عوض شده.\n\n"
+                         "┌───────────┬─────────┬────────────┐\n│ نام       │ status  │ توضیح      │\n├───────────┼─────────┼────────────┤\n"
+                         "│ سرور      │ \x1b[32mrunning\x1b[0m │ همه خوب    │\n│ پشتیبان   │ \x1b[31mstopped\x1b[0m │ خاموش شد   │\n└───────────┴─────────┴────────────┘\n\n"
+                         "Plain English stays left to right.\nhttps://github.com/MortyTech/WebTerm\n\n")
+        page.set_viewport_size({"width": 412, "height": 640})
+        page.keyboard.type(f"clear; cat {small}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(700)
+        page.evaluate("document.querySelector('#keys').scrollLeft = 0; document.querySelector('#toast').hidden = true")
         shot(page, "phone.png")
+        page.evaluate("setTheme('paper')")
+        page.wait_for_timeout(300)
+        shot(page, "phone-light.png")
+        page.evaluate("setTheme('midnight')")
         page.tap("#more")
         page.tap("#theme")
         page.tap("#themes >> text=Dracula")
