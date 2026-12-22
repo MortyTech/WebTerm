@@ -677,10 +677,28 @@ function withCtrl(d) {
   setCtrl(false);
   return /^[a-z@[\\\]^_]$/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d;
 }
+async function pasteClipboard() {
+  const tab = active;
+  try {
+    if (!navigator.clipboard) throw new Error("This browser allows pasting only over HTTPS");
+    let text;
+    if (navigator.clipboard.read) {
+      const items = await navigator.clipboard.read(), images = [];
+      for (const item of items) {
+        const type = item.types.find(t => t.startsWith("image/"));
+        if (type) images.push(await item.getType(type));
+      }
+      if (images.length) return addImages(images);
+      const item = items.find(i => i.types.includes("text/plain"));
+      text = item ? await (await item.getType("text/plain")).text() : "";
+    } else text = await navigator.clipboard.readText();
+    if (text) tab.term.paste(text); else toast("The clipboard is empty");
+  } catch (e) { toast(e.name === "NotAllowedError" ? "Allow this page to read the clipboard" : e.message); }
+}
 const picker = document.createElement("input");
 picker.type = "file"; picker.multiple = true; picker.accept = "image/png,image/jpeg,image/gif,image/webp";
 picker.onchange = () => { addImages(picker.files); picker.value = ""; };
-const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["📎", "", "Add an image"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
+const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["📎", "", "Add an image"], ["Paste", "", "Paste text or an image"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
   ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["/", "/"], ["|", "|"]];
 $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
   const b = button(label, title || label, () => {
@@ -688,6 +706,7 @@ $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
     if (label === "⌨") return document.activeElement === active.term.textarea && $("app").clientHeight < screen.height * 0.7
       ? active.term.textarea.blur() : active.openKeyboard();
     if (label === "📎") return picker.click();
+    if (label === "Paste") return pasteClipboard();
     if (!seq) return setCtrl(!ctrlOn);
     active.term.input(seq.startsWith("Arrow") ? active.arrow(seq) : seq);
   });
