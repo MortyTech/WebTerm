@@ -69,6 +69,11 @@ function drawThemes() {
   $("themes").replaceChildren(...group("Dark", false), ...group("Light", true));
 }
 
+const touch = matchMedia("(pointer:coarse)").matches;
+// Letters as a person sees them: one backspace deletes one of these.
+const letters = s => typeof Intl.Segmenter === "function" ? Array.from(new Intl.Segmenter().segment(s), x => x.segment) : [...s];
+const PAD = "  ";     // so that a phone keyboard always has something to delete
+
 class Tab {
   constructor(id, name, created) {
     this.id = id; this.created = created; this.name = name; this.rows = []; this.keys = []; this.wheel = 0;
@@ -97,8 +102,14 @@ class Tab {
       this.grid.title = url ? (isMac ? "Cmd" : "Ctrl") + "+click to open" : "";
     });
     this.el.addEventListener("wheel", e => this.onWheel(e), { passive: false });
-    this.el.addEventListener("touchstart", e => this.onTouch(e), { passive: true });
-    this.el.addEventListener("touchmove", e => this.onTouch(e), { passive: true });
+    // The rest of a touch goes to the element it started on, even when a redraw has removed
+    // that element from the page. So listen there, not on the screen.
+    const more = e => { if (e.target === e.currentTarget) this.onTouch(e); };
+    this.el.addEventListener("touchstart", e => {
+      for (const type of ["touchmove", "touchend", "touchcancel"]) e.target.addEventListener(type, more, { passive: false });
+      this.onTouch(e);
+    }, { passive: true });
+    if (touch) this.phoneTyping();
     this.fit(); this.connect();
   }
   connect() {
@@ -144,7 +155,47 @@ class Tab {
     const letter = side ? (forward ? "C" : "D") : name === "ArrowUp" ? "A" : "B";
     return (this.term.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[") + letter;
   }
+  // Phone keyboards change a text field instead of sending keys, and hold a word back
+  // until it is finished. Send every change of the field at once instead.
+  phoneTyping() {
+    const field = this.term.textarea, engine = this.el.querySelector(".engine");
+    let before = PAD, composing = false;
+    const reset = () => { composing = false; field.value = before = PAD; field.setSelectionRange(PAD.length, PAD.length); };
+    const changed = () => {
+      const now = field.value, a = letters(before), b = letters(now);
+      let same = 0;
+      while (same < a.length && same < b.length && a[same] === b[same]) same++;
+      const gone = now.startsWith(before) ? 0 : a.length - same;
+      const added = gone || !now.startsWith(before) ? b.slice(same).join("") : now.slice(before.length);
+      before = now;
+      const ctrl = ctrlOn;
+      if (gone) this.sendBytes(new Uint8Array(gone).fill(127));
+      if (added === "\n") { this.term.input("\r"); return reset(); }
+      if (added.includes("\n")) { this.term.paste(added); return reset(); }
+      if (added) this.term.input(added);
+      if (ctrl && added || !composing && now.length < PAD.length) reset();
+    };
+    for (const type of ["compositionstart", "compositionupdate", "compositionend", "input"]) {
+      engine.addEventListener(type, e => {      // before xterm.js sees it
+        e.stopPropagation();
+        if (type === "compositionstart") composing = true;
+        if (type === "compositionend") composing = false;
+        if (type === "input" || type === "compositionend") changed();
+      }, true);
+    }
+    field.addEventListener("focus", reset);
+    this.keyDone = () => setTimeout(() => { if (!composing) reset(); });
+  }
+  openKeyboard() {
+    const field = this.term.textarea;
+    // A field that already has the focus does not open the keyboard again.
+    if (document.activeElement === field) field.blur();
+    field.focus({ preventScroll: true });
+    navigator.virtualKeyboard?.show();
+  }
   onKey(e) {
+    if (touch && (e.keyCode === 229 || e.isComposing)) return false;     // see phoneTyping
+    if (e.type === "keydown") this.keyDone?.();
     let seq = "";
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) seq = "\x1b\r";
     else if (/^Arrow(Left|Right)$/.test(e.key) && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -235,11 +286,44 @@ class Tab {
     }, 40);
   }
   onTouch(e) {
-    const t = e.touches[0];
-    if (e.type === "touchstart" || e.touches.length > 1) { this.touchY = t.clientY; return; }
-    if (this.touchY == null || !getSelection().isCollapsed) return;
-    this.scrollBy(t.clientY - this.touchY, t);
-    this.touchY = t.clientY;
+    const t = e.touches[0] || e.changedTouches[0], now = performance.now();
+    if (e.type === "touchstart") {
+      clearInterval(this.glide);
+      this.touch = e.touches.length > 1 ? null : { x: t.clientX, y: t.clientY, lastY: t.clientY, at: now, last: now, speed: 0, moved: false };
+      return;
+    }
+    const s = this.touch;
+    if (!s) return;
+    if (e.type === "touchmove") {
+      if (!getSelection().isCollapsed) return;
+      if (!s.moved && Math.hypot(t.clientX - s.x, t.clientY - s.y) < 8) return;
+      s.moved = true;
+      if (e.cancelable) e.preventDefault();
+      const dy = t.clientY - s.lastY;
+      s.speed = 0.6 * s.speed + 0.4 * dy / Math.max(1, now - s.last);     // pixels per ms
+      s.lastY = t.clientY; s.last = now;
+      this.scrollBy(dy, t);
+      return;
+    }
+    this.touch = null;
+    if (e.type === "touchcancel") return;
+    if (s.moved) {
+      if (now - s.last > 80 || Math.abs(s.speed) < 0.3) return;
+      let speed = s.speed;                         // keep moving a little after a quick swipe
+      const at = { clientX: t.clientX, clientY: t.clientY };
+      this.glide = setInterval(() => {
+        this.scrollBy(speed * 40, at);
+        if (Math.abs(speed *= 0.88) < 0.05) clearInterval(this.glide);
+      }, 40);
+      return;
+    }
+    if (now - s.at > 500 || !getSelection().isCollapsed) return;           // a long press selects text
+    e.preventDefault();                            // no made-up mouse events after this
+    const point = { clientX: t.clientX, clientY: t.clientY, target: e.target }, url = this.linkAt(point);
+    if (url) return void window.open(url, "_blank", "noopener,noreferrer");
+    const at = this.cellAt(point);
+    if (at) this.send({ t: "click", ...at });
+    this.openKeyboard();
   }
   schedule() {
     if (this.frame) return;
@@ -589,15 +673,17 @@ function withCtrl(d) {
   setCtrl(false);
   return /^[a-z@[\\\]^_]$/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d;
 }
-const KEYS = [["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
+const KEYS = [["⌨", "", "Keyboard"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
   ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["⇧⏎", "\x1b\r", "New line"], ["/", "/"], ["|", "|"]];
 $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
   const b = button(label, title || label, () => {
     if (!active) return;
+    if (label === "⌨") return document.activeElement === active.term.textarea && $("app").clientHeight < screen.height * 0.7
+      ? active.term.textarea.blur() : active.openKeyboard();
     if (!seq) return setCtrl(!ctrlOn);
     active.term.input(seq.startsWith("Arrow") ? active.arrow(seq) : seq);
   });
-  if (!seq) { b.dataset.ctrl = ""; b.setAttribute("aria-pressed", false); }
+  if (label === "Ctrl") { b.dataset.ctrl = ""; b.setAttribute("aria-pressed", false); }
   b.onpointerdown = e => e.preventDefault();     // keep the phone keyboard as it is
   return b;
 }));
@@ -669,6 +755,15 @@ document.addEventListener("paste", e => {
   if (document.activeElement !== document.body || !active) return;
   e.preventDefault(); active.term.focus(); active.term.paste(e.clipboardData.getData("text/plain"));
 });
+// Browsers that lay the keyboard over the page: keep the last lines above it.
+if (touch && window.visualViewport) {
+  const onView = () => {
+    const v = visualViewport;
+    if (Math.abs(v.scale - 1) > 0.02) return;
+    $("app").style.height = v.height + "px"; scrollTo(0, 0);
+  };
+  visualViewport.addEventListener("resize", onView); visualViewport.addEventListener("scroll", onView); onView();
+}
 new ResizeObserver(() => { for (const t of tabs) t.fit(); }).observe($("screens"));
 setInterval(() => { if (!$("app").hidden && !document.hidden) refresh().catch(() => {}); }, 5000);
 start().catch(showLogin);

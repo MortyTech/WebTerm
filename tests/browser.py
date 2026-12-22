@@ -103,11 +103,61 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.keyboard.type("clear; seq 200")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
-        page.evaluate("""() => { const el = active.el, at = y => new Touch({identifier: 1, target: el, clientX: 100, clientY: y});
-          const fire = (type, y) => el.dispatchEvent(new TouchEvent(type, {touches: [at(y)], bubbles: true, cancelable: true}));
-          fire('touchstart', 200); for (let y = 220; y <= 500; y += 20) fire('touchmove', y); }""")
-        page.wait_for_timeout(700)
-        check("swipe scrolls back", "200" not in text(page).split(), text(page)[-80:])
+        cdp = phone.new_cdp_session(page)
+
+        def swipe(y1, y2, steps=10):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 120, "y": y1}]})
+            for i in range(1, steps + 1):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 120, "y": y1 + (y2 - y1) * i / steps}]})
+                page.wait_for_timeout(15)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+        swipe(200, 500)
+        page.wait_for_timeout(1500)
+        up = text(page)
+        check("swipe scrolls back", "200" not in up.split(), up[-80:])
+        for _ in range(4):
+            swipe(550, 150)
+            page.wait_for_timeout(500)
+        check("swipe goes forward again", "200" in text(page).split(), text(page)[-80:])
+        page.tap("#keys >> text=^C")
+        # a phone keyboard: words are composed, corrected and deleted in the field
+        page.evaluate("active.term.textarea.blur()")
+        page.touchscreen.tap(150, 300)
+        page.wait_for_timeout(200)
+        check("tap opens the field again", page.evaluate("document.activeElement === active.term.textarea"))
+        page.evaluate("active.openKeyboard()")
+        compose = lambda t: cdp.send("Input.imeSetComposition", {"text": t, "selectionStart": len(t), "selectionEnd": len(t)})
+        page.keyboard.type("clear")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        for word in ("e", "ec", "echo"):
+            compose(word)
+        page.wait_for_timeout(300)
+        check("letters show before the word is finished", "echo" in text(page), text(page))
+        cdp.send("Input.insertText", {"text": "echo "})
+        for word in ("س", "سل", "سلن"):
+            compose(word)
+        cdp.send("Input.insertText", {"text": "سلام می‌شود"})          # corrected by the keyboard
+        page.wait_for_timeout(300)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(400)
+        lines = [l.strip() for l in text(page).split("\n")]
+        check("composed and corrected words", "سلام می‌شود" in lines and "سلن" not in text(page), lines[:4])
+        compose("abc")
+        cdp.send("Input.insertText", {"text": "abc"})
+        for _ in range(5):                                             # more than there is
+            page.evaluate("document.execCommand('delete')")
+        cdp.send("Input.insertText", {"text": "echo gone-$((1+1))"})
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(400)
+        check("deleting", "gone-2" in text(page).split() and "abc" not in text(page), text(page))
+        page.set_viewport_size({"width": 412, "height": 420})
+        page.wait_for_timeout(500)
+        box = page.evaluate("(() => { const c = document.querySelector('.screen:not(.hide) .cursor').getBoundingClientRect(), k = document.querySelector('#keys').getBoundingClientRect(); return [c.bottom, k.top, k.bottom]; })()")
+        check("typing stays above the keyboard", box[0] <= box[1] + 1 and box[2] <= 421, box)
+        page.set_viewport_size({"width": 412, "height": 839})
+        page.wait_for_timeout(300)
         page.tap("#keys >> text=^C")
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
