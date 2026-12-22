@@ -129,6 +129,14 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_timeout(1000)
         check("paste an image", len(list((app.home / "images").glob("image-*.png"))) == 3, page.locator("#toast").text_content() if page.locator("#toast").count() else "")
         page.tap("#keys >> text=^C")
+        line = "مشکل نوشتن در فارسی رو میتونی ببینی در این متن"
+        page.evaluate("t => active.term.paste('clear; echo ' + t)", line)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(500)
+        ratio = page.evaluate("""t => { const b = [...document.querySelectorAll('.screen:not(.hide) b.rtl')].find(b => b.textContent.trim() === t);
+          return b && b.firstChild.getBoundingClientRect().width / (t.length * cell.w); }""", line)
+        check("Persian fills its columns", ratio and 0.97 < ratio < 1.01, ratio)
+        shot(page, "../.work/fa.png")
         page.keyboard.type("clear; seq 200")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)

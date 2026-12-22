@@ -376,9 +376,13 @@ class Tab {
       this.keys[y] = key;
       this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
     }
-    // Persian letters are not monospaced: squeeze a piece only if it overflows.
-    const wide = fresh.map(b => [b.firstChild, b.clientWidth, b.firstChild.offsetWidth]);
-    for (const [i, room, need] of wide) if (need > room) i.style.transform = `scaleX(${room / need})`;
+    // Persian letters are not monospaced. Programs break lines by counting columns, so a piece
+    // must be as wide as its columns: widen the spaces, or squeeze it if it overflows.
+    const wide = fresh.map(b => [b.firstChild, b.clientWidth, b.firstChild.getBoundingClientRect().width, b.columns * cell.w, b.spaces]);
+    for (const [i, room, need, want, spaces] of wide) {
+      if (need > room) i.style.transform = `scaleX(${room / need})`;
+      else if (spaces && need < want) i.style.wordSpacing = Math.min((want - need) / spaces, 1.5 * cell.w) + "px";
+    }
     this.placeCursor(curX, curY);
   }
   drawRow(row, cells, curX, fresh) {
@@ -395,6 +399,8 @@ class Tab {
       while (end > p.from && cells[end - 1].c === " " && cells[end - 1].bg === last.bg && cells[end - 1].plain && cells[end - 1].x >= curX) end--;
       if (last.bg) box.style.background = last.bg;
       this.spans(inner, cells, p.from, end, row, false);
+      box.columns = cells.slice(p.from, end).reduce((n, x) => n + x.w, 0);
+      box.spaces = cells.slice(p.from, end).filter(x => x.c === " ").length;
       box.append(inner); row.append(box); fresh.push(box);
     }
   }
@@ -652,7 +658,7 @@ function showLogin() { $("app").hidden = true; $("login").hidden = false; $("pas
 async function start() {
   await refresh();
   $("login").hidden = true; $("app").hidden = false;
-  await document.fonts.load("14px Vazirmatn", "سلام").catch(() => {});
+  await Promise.all(["Vazirmatn", "VazirmatnGrid"].map(f => document.fonts.load("14px " + f, "سلام"))).catch(() => {});
   measure();
   if (tabs.length) return refit();
   const saved = store.get("tabs", {});

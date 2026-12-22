@@ -1,4 +1,6 @@
 @font-face{font-family:Vazirmatn;src:url(vendor/vazirmatn.woff2) format("woff2");font-weight:100 900;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200F,U+FB50-FDFF,U+FE70-FEFF}
+/* In the terminal: a little larger, closer to the width of the columns. */
+@font-face{font-family:VazirmatnGrid;size-adjust:115%;src:url(vendor/vazirmatn.woff2) format("woff2");font-weight:100 900;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+200C-200F,U+FB50-FDFF,U+FE70-FEFF}
 :root{color-scheme:dark;--bg:#16181d;--fg:#d9dce3;--bar:#0e1014;--line:#2c303a;--dim:#9299a8;--accent:#6cb6ff;--on-accent:#0b1520;--field:#0e1014;--tab-bg:#191c23;--tab-on:#2a2f3a;--hover:#262a34;--panel:#1d2027;--warn-bg:#4a2b2b;--error:#ff8f8f}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -37,7 +39,7 @@ header button[aria-pressed=true]{color:var(--accent)}
 .screen{position:absolute;inset:0;padding:6px 8px;overflow:hidden}
 .screen.hide{visibility:hidden}
 .engine{position:absolute;inset:0;opacity:0;pointer-events:none;overflow:hidden}
-.grid,#probe{font-family:Vazirmatn,Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:none}
+.grid,#probe{font-family:VazirmatnGrid,Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:none}
 .grid{position:relative;cursor:text;line-height:var(--h);user-select:text;-webkit-user-select:text}
 .r{height:var(--h);white-space:pre;overflow:hidden;direction:ltr}
 .r>b{font-weight:inherit;display:inline-block;height:var(--h);vertical-align:top;overflow:hidden;white-space:pre;unicode-bidi:isolate}
