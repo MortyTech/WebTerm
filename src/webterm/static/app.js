@@ -474,9 +474,10 @@ const linkKey = e => isMac ? e.metaKey : e.ctrlKey;
 const COLORS = ["#ff7b72", "#ffb454", "#e3d341", "#7ee787", "#56d4dd", "#6cb6ff", "#d2a8ff"];
 let colors = store.get("colors", {}), alerts = store.get("alerts", false), dragged = null, toastTimer;
 
-function toast(text) {
+function toast(text, brief = false) {
+  $("toast").classList.toggle("brief", brief);
   $("toast").textContent = text; $("toast").hidden = !text;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 4000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, brief ? 900 : 4000);
 }
 
 // Claude Code states pushed by the server: busy, ask or idle.
@@ -828,8 +829,8 @@ async function copySelection() {
   if (text === copied) return;
   copied = text;
   // Safari allows this only right inside the mouse event, so nothing may wait before it.
-  try { await navigator.clipboard.writeText(text); toast("Copied"); }
-  catch { if (document.execCommand("copy")) toast("Copied"); else copied = ""; }
+  try { await navigator.clipboard.writeText(text); toast("Copied", true); }
+  catch { if (document.execCommand("copy")) toast("Copied", true); else copied = ""; }
 }
 // Dragging selects. The browser takes the blank margin right of a Persian line for the end of
 // the text, though it is the start: so keep every point of the drag on the letters.

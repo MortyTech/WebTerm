@@ -95,3 +95,5 @@ html,body{overscroll-behavior:none}
 /* Letters may reach a little out of their row. The screen itself cuts off the rest. */
 .r,.r>b.rtl{overflow:visible}
 .cursor{pointer-events:none}
+#toast{pointer-events:none}
+#toast.brief{opacity:.5}
