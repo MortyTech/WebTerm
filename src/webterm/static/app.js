@@ -409,6 +409,8 @@ class Tab {
       while (free > 0 && p.from - free < 2 && cells[free - 1].c === " " && cells[free - 1].plain) free--;
       box.blank = Math.max(0, p.from - free - 0.3);
       box.words = this.spans(inner, cells, p.from, end, row, false);
+      // The box paints this color in the exact height of the row; larger letters would not.
+      if (last.bg) for (const w of box.words) if (w.bg === last.bg) w.node.style.background = "none";
       box.append(inner); row.append(box); fresh.push(box);
     }
   }
@@ -432,7 +434,7 @@ class Tab {
         s.style.transform = `scaleX(${boxScale})`; s.style.transformOrigin = "left";
       }
       s.append(node); parent.append(s);
-      if (!grid) words.push({ node: s, columns: cells.slice(start, i).reduce((n, x) => n + x.w, 0), space: cells[i - 1].c === " " });
+      if (!grid) words.push({ node: s, bg: cells[start].bg, columns: cells.slice(start, i).reduce((n, x) => n + x.w, 0), space: cells[i - 1].c === " " });
     }
     return words;
   }
