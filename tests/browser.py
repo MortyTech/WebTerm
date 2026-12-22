@@ -116,6 +116,29 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.evaluate("setTheme('paper')")
         page.wait_for_timeout(200)
         shot(page, "light.png")
+        page.evaluate("setTheme('midnight')")
+        problems, seen = [], set()
+        for n in range(page.evaluate("FONTS.length")):
+            page.click("#font")
+            if n == 0:
+                page.wait_for_timeout(500)
+                shot(page, "fonts.png")
+            page.locator("#fonts button").nth(n).click()
+            page.wait_for_timeout(250)
+            r = page.evaluate("""() => { const w = active.rows.map(r => [...r.querySelectorAll('b.rtl')]).flat();
+              return { id: font.id, loaded: document.fonts.check(`14px ${font.id}Grid`, 'سلام'), used: getComputedStyle(active.grid).fontFamily.split(',')[0],
+                widths: w.map(b => Math.round(b.firstChild.getBoundingClientRect().width * 10)).join(), squeezed: w.some(b => !b.parentElement.textContent.includes('│') && b.innerHTML.includes('scaleX')), cell: cell.w }; }""")
+            if not r["loaded"] or r["used"] != r["id"] + "Grid" or r["squeezed"]:
+                problems.append(r)
+            seen.add(r["widths"])
+        check("nine fonts, each different", not problems and len(seen) == 9, (problems, len(seen)))
+        page.reload()
+        page.wait_for_timeout(900)
+        check("the font is remembered", page.evaluate("[font.id, getComputedStyle(active.grid).fontFamily.split(',')[0]]") == ["VazirCode", "VazirCodeGrid"])
+        shot(page, "../.work/code.png")
+        page.click("#font")
+        page.locator("#fonts button").nth(0).click()
+        page.wait_for_timeout(200)
         page.keyboard.press("Control+Digit1")
         check("Ctrl+1", page.evaluate("active.name") == "server")
         check("no key bar on a computer", not page.locator("#keys").is_visible() and page.locator("#theme").is_visible())

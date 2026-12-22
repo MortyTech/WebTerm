@@ -673,7 +673,7 @@ function showLogin() { $("app").hidden = true; $("login").hidden = false; $("pas
 async function start() {
   await refresh();
   $("login").hidden = true; $("app").hidden = false;
-  await Promise.all(["Vazirmatn", "VazirmatnGrid"].map(f => document.fonts.load("14px " + f, "سلام"))).catch(() => {});
+  await Promise.all([document.fonts.load("14px Vazirmatn", "سلام"), loadFont()]).catch(() => {});
   measure();
   if (tabs.length) return refit();
   const saved = store.get("tabs", {});
@@ -690,6 +690,25 @@ $("login").onsubmit = async e => {
   catch (err) { $("login-error").textContent = err.message; }
 };
 setTheme(store.get("theme", "midnight"));
+
+let font = FONTS.find(f => f.id === store.get("font", "")) || FONTS[0];
+const loadFont = () => Promise.all(["", "bold "].map(w => document.fonts.load(`${w}14px ${font.id}Grid`, "سلام")));
+function drawFonts() {
+  document.documentElement.style.setProperty("--fa", font.id + "Grid");
+  $("fonts").replaceChildren(...FONTS.map(f => {
+    const b = document.createElement("button"), name = document.createElement("bdi"), sub = document.createElement("span");
+    b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", f === font);
+    name.textContent = f.name; name.style.fontFamily = f.id + "Grid"; sub.textContent = f.label || f.id; sub.className = "sub";
+    b.append(name, sub);
+    b.onclick = async () => {
+      font = f; store.set("font", f.id); $("fonts").hidePopover(); active?.term.focus();
+      await loadFont().catch(() => {});       // widths are measured, so the font must be there first
+      if (font === f) { drawFonts(); refit(); }
+    };
+    return b;
+  }));
+}
+drawFonts();
 // Keys that a phone keyboard does not have.
 let ctrlOn = false;
 function setCtrl(on) { ctrlOn = on; $("keys").querySelector("[data-ctrl]")?.setAttribute("aria-pressed", on); }
@@ -737,7 +756,7 @@ $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
 }));
 const showTools = on => { $("tools").classList.toggle("open", on); $("more").setAttribute("aria-expanded", on); };
 $("more").onclick = () => showTools(!$("tools").classList.contains("open"));
-document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#themes")) showTools(false); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#themes,#fonts")) showTools(false); });
 $("add").onclick = showMenu;
 const showAlerts = () => $("alerts").setAttribute("aria-pressed", alerts && window.Notification?.permission === "granted");
 $("alerts").onclick = async () => {

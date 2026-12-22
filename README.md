@@ -10,8 +10,11 @@ A terminal in your browser for your **tmux** sessions, with real right-to-left t
 - **Claude Code alerts** when it finishes or needs an answer
 - **Selecting text copies it**
 - **Paste or drop an image** to give its path to the program
+- **9 Persian fonts** by Saber Rastikerdar
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
+
+![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
 
 Closing the page never stops anything: tmux keeps your sessions running.
 
@@ -96,4 +99,4 @@ python tests/browser.py         # needs playwright and Chromium
 
 ## License
 
-MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and the [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font (OFL 1.1).
+MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`.
