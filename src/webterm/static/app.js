@@ -673,8 +673,8 @@ function withCtrl(d) {
   setCtrl(false);
   return /^[a-z@[\\\]^_]$/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d;
 }
-const KEYS = [["⌨", "", "Keyboard"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
-  ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["⇧⏎", "\x1b\r", "New line"], ["/", "/"], ["|", "|"]];
+const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
+  ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["/", "/"], ["|", "|"]];
 $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
   const b = button(label, title || label, () => {
     if (!active) return;
