@@ -376,25 +376,20 @@ class Tab {
       this.keys[y] = key;
       this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
     }
-    // Persian letters are not monospaced. Programs break lines by counting columns, so every word
-    // starts at its column: the space before it takes up the difference. A space depends only on
-    // the text before it, so words already written stay in place while typing.
-    const wide = fresh.map(b => [b.clientWidth, b.words.map(w => [w, [...w.node.getClientRects()].reduce((n, q) => n + q.width, 0)])]);
-    for (const [room, words] of wide) {
-      let used = 0, want = 0;
-      for (const [w, width] of words) {
-        const before = used;
-        used += width; want += w.columns * cell.w;
-        if (w.space) {
-          const gap = Math.max(-0.45 * cell.w, Math.min(want - used, 1.5 * cell.w));
-          w.node.style.wordSpacing = gap + "px";
-          used += gap;
-        } else if (used > room && w === words.at(-1)[0]) {
-          // No room at the end of a full line: squeeze this word, never the ones before it.
-          const s = w.node.style, fit = Math.max(0.5, (room - before) / width);
-          s.display = "inline-block"; s.transformOrigin = "right"; s.transform = `scaleX(${fit})`; s.marginLeft = -width * (1 - fit) + "px";
-        }
-      }
+    // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
+    // Spaces always keep one width and finished words never move. A piece that is too wide first
+    // uses the blank columns on its left, then squeezes its last word.
+    const wide = fresh.map(b => [b, b.clientWidth, b.words.map(w => [...w.node.getClientRects()].reduce((n, q) => n + q.width, 0))]);
+    for (const [box, room, widths] of wide) {
+      const over = widths.reduce((n, w) => n + w, 0) - room;
+      if (over <= 0.5) continue;
+      const spill = Math.min(over, box.blank * cell.w), left = over - spill, last = widths.at(-1);
+      if (spill) box.style.overflow = "visible";
+      if (left <= 0.5) continue;
+      const fit = 1 - left / last;
+      if (fit < 0.75) { box.firstChild.style.transform = `scaleX(${(room + spill) / (room + over)})`; continue; }
+      const s = box.words.at(-1).node.style;
+      s.display = "inline-block"; s.transformOrigin = "right"; s.transform = `scaleX(${fit})`; s.marginLeft = -left + "px";
     }
     this.placeCursor(curX, curY);
   }
@@ -411,6 +406,9 @@ class Tab {
       let end = p.to;
       while (end > p.from && cells[end - 1].c === " " && cells[end - 1].bg === last.bg && cells[end - 1].plain && cells[end - 1].x >= curX) end--;
       if (last.bg) box.style.background = last.bg;
+      let free = p.from;       // blank columns before the piece, keeping a small gap
+      while (free > 0 && p.from - free < 2 && cells[free - 1].c === " " && cells[free - 1].plain) free--;
+      box.blank = Math.max(0, p.from - free - 0.3);
       box.words = this.spans(inner, cells, p.from, end, row, false);
       box.append(inner); row.append(box); fresh.push(box);
     }

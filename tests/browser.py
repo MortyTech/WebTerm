@@ -135,7 +135,11 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_timeout(500)
         ratio = page.evaluate("""t => { const b = [...document.querySelectorAll('.screen:not(.hide) b.rtl')].find(b => b.textContent.trim() === t);
           return b && b.firstChild.getBoundingClientRect().width / (t.length * cell.w); }""", line)
-        check("Persian fills its columns", ratio and 0.95 < ratio < 1.01, ratio)
+        check("Persian nearly fills its columns", ratio and 0.88 < ratio < 1.05, ratio)
+        gaps = page.evaluate("""t => { const b = [...document.querySelectorAll('.screen:not(.hide) b.rtl')].find(b => b.textContent.trim() === t), out = [];
+          for (const s of b.firstChild.children) { const n = s.firstChild; for (let i = 0; i < n.length; i++) if (n.data[i] === " ") {
+            const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); out.push(r.getBoundingClientRect().width / cell.w); } } return out; }""", line)
+        check("all spaces are equal", len(gaps) == line.count(" ") and max(gaps) - min(gaps) < 0.02 and abs(gaps[0] - 1) < 0.05, gaps)
         shot(page, "../.work/fa.png")
         # words already written stay in place while the next ones are typed
         page.evaluate("active.term.paste('clear; cat')")
