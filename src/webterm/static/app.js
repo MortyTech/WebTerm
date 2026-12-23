@@ -724,15 +724,21 @@ function button(text, label, fn) {
   if (label) { b.title = label; b.setAttribute("aria-label", label); }
   return b;
 }
+// The first click draws the tabs again, and Firefox sends no "dblclick" for a replaced button.
+let lastClick = {};
+function clickTab(t, e) {
+  const twice = e.detail > 0 && lastClick.tab === t && e.timeStamp - lastClick.at < 500;
+  lastClick = twice ? {} : { tab: t, at: e.timeStamp };
+  if (twice) rename(t); else select(t);
+}
 function drawTabs() {
   if (dragged) return;      // redrawn when the drag ends
   $("tabs").replaceChildren(...tabs.map((t, i) => {
     const d = document.createElement("div");
     d.className = "tab" + (t === active ? " on" : "");
-    const name = button(t.name, "", () => select(t));
+    const name = button(t.name, "", e => clickTab(t, e));
     name.className = "name"; name.dir = "auto";
     name.setAttribute("role", "tab"); name.setAttribute("aria-selected", t === active);
-    name.ondblclick = () => rename(t);
     const x = button("×", `Close ${t.name} (the session keeps running)`, () => t.close());
     x.className = "x";
     d.onmousedown = e => { if (e.button === 1) e.preventDefault(); };   // no auto-scroll

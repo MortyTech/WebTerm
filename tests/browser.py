@@ -61,6 +61,18 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.click("#add")
         page.click("#menu >> text=پروژه")
         page.wait_for_timeout(700)
+        def twice(n, gap, new=None):
+            asked = []
+            page.once("dialog", lambda d: (asked.append(d.default_value), d.accept(new) if new else d.dismiss()))
+            q = page.locator(".tab .name").nth(n).bounding_box()
+            page.mouse.move(q["x"] + q["width"] / 2, q["y"] + q["height"] / 2)
+            for k in (1, 2):
+                page.mouse.down(click_count=k); page.mouse.up(click_count=k); page.wait_for_timeout(gap)
+            page.wait_for_timeout(400)
+            return asked
+        renamed = [twice(0, 120, "box"), page.evaluate("tabs[0].name"), twice(0, 120, "server"), page.evaluate("tabs[0].name")]
+        check("double click renames a tab", renamed == [["server"], "box", ["box"], "server"], renamed)
+        check("two slow clicks do not", twice(1, 700) == [] and page.evaluate("active.name") == "پروژه")
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
         page.wait_for_timeout(700)
