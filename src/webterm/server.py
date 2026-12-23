@@ -14,6 +14,7 @@ from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
 
+from . import claude
 from . import config as settings
 from . import sessions as saved_sessions
 
@@ -153,7 +154,10 @@ async def change_session(request):
         return JSONResponse({"error": "Bad action"}, 400)
     if code:
         return JSONResponse({"error": err or "tmux failed"}, 400)
-    return JSONResponse({"ok": True, "id": out.strip()})
+    result = {"ok": True, "id": out.strip()}
+    if action == "rename" and sid in await claude_states():
+        result["claude"] = await claude.rename(tmux, sid, name)
+    return JSONResponse(result)
 
 
 def image_type(head):

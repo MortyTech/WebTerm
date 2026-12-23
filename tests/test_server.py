@@ -164,3 +164,55 @@ def test_command_line(tmp_path):
     assert "name:port" in a.cli("--listen", "nonsense").stderr
     assert "at least 12" in a.cli("password", input="short\n").stderr
     assert not (a.home / "config.json").exists()
+
+
+# Draws the same message box as Claude Code: Ctrl+S sets a draft aside, a command brings it back.
+CLAUDE = r'''
+import os, sys, tty
+tty.setraw(0)
+text, aside, name, menu = sys.argv[1], "", "", sys.argv[2:] == ["menu"]
+def draw():
+    box = ["Choose", "❯ 1. one", "  2. two"] if menu else ["─" * 30 + " " + name + " ─", "❯ " + (text or "\x1b[2mTry this\x1b[0m"), "─" * 40, "  auto mode"]
+    sys.stdout.write("\x1b[2J\x1b[H" + "\r\n".join(["● an answer", "draft stashed" if aside else "", *box])); sys.stdout.flush()
+draw()
+while True:
+    for c in os.read(0, 4096).decode():
+        if c == "\x13": text, aside = ("", text) if text else (aside, "")
+        elif c == "\r":
+            open(os.environ["GOT"], "a").write(text + "\n")
+            name, text, aside = text.removeprefix("/rename "), aside, ""
+        else: text += c
+    draw()
+'''
+
+
+@pytest.mark.parametrize("draft, more, done, sent, left", [
+    ("", "", True, "/rename نام new\n", "Try this"),
+    ("half a message", "", True, "/rename نام new\n", "half a message"),
+    ("older", "\x13newer", False, "", "newer"),          # only one draft can be set aside
+    ("", "menu", False, "", "❯ 1. one"),
+])
+def test_claude_gets_the_name_of_the_tab(app, tmp_path, draft, more, done, sent, left):
+    app.login()
+    program, got = tmp_path / "claude.py", tmp_path / "got"
+    program.write_text(CLAUDE), got.write_text("")
+    mode = "menu" if more == "menu" else ""
+    app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "old", "-x", "100", "-y", "24",
+             f"GOT='{got}' LANG=C.UTF-8 exec bash -c \"exec -a claude {sys.executable} {program} '{draft}' {mode}\"")
+    time.sleep(1)
+    if more and not mode:
+        app.tmux("send-keys", "-t", "old", "-l", more)
+        time.sleep(0.3)
+    sid = json.loads(app.call("GET", "/api/sessions")[1])[0]["id"]
+    status, data, _ = app.call("POST", "/api/sessions", {"action": "rename", "id": sid, "name": "نام new"})
+    assert (status, json.loads(data)["claude"]) == (200, done)
+    assert got.read_text() == sent
+    screen = app.tmux("capture-pane", "-p", "-t", sid)
+    assert left in screen and app.tmux("display-message", "-p", "-t", sid, "#{session_name}").strip() == "نام new"
+
+
+def test_a_shell_gets_no_command(app):
+    app.login()
+    sid = json.loads(app.call("POST", "/api/sessions", {"action": "new", "name": "one"})[1])["id"]
+    data = json.loads(app.call("POST", "/api/sessions", {"action": "rename", "id": sid, "name": "two"})[1])
+    assert "claude" not in data and "/rename" not in app.tmux("capture-pane", "-p", "-t", sid)

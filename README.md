@@ -8,6 +8,7 @@ A terminal in your browser for your **tmux** sessions, with real right-to-left t
 
 - **Right-to-left and mixed text**, also inside tables and while you type
 - **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors, names
+- **Double-click a tab to rename it**; a Claude Code session in it gets the same name
 - **Sessions come back after a reboot**: windows, panes, folders and Claude Code conversations
 - **Claude Code alerts** when it finishes or needs an answer
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle

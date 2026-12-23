@@ -795,7 +795,9 @@ async function act(body) {
 }
 async function rename(t) {
   const name = prompt("New name", t.name);
-  if (name) await act({ action: "rename", id: t.id, name });
+  if (!name) return;
+  const r = await act({ action: "rename", id: t.id, name });
+  if (r?.claude === false) toast("Only the tab was renamed: Claude Code could not take the new name now");
 }
 async function showMenu() {
   await refresh();
