@@ -21,7 +21,56 @@ class NoteEditor {
       if (type === "cut") this.replace("");
     });
     el.addEventListener("dragstart", e => e.preventDefault());
+    // The browser marks each font in its own height: uneven, and over the line above. So the selection is drawn
+    // here, in whole lines, like in the terminal.
+    this.marks = document.createElement("div"); el.after(this.marks);
+    const paint = () => this.repaint();
+    document.addEventListener("selectionchange", paint);
+    el.parentNode.addEventListener("scroll", paint, { passive: true });
+    new ResizeObserver(paint).observe(el);
+    document.fonts?.addEventListener?.("loadingdone", paint);
+    // Pressing on selected text starts a new selection. The browser would start to drag the text away.
+    el.addEventListener("mousedown", e => { if (e.button === 0 && e.detail === 1 && !e.shiftKey) getSelection().removeAllRanges(); });
     this.render();
+  }
+  repaint() { this.frame ||= requestAnimationFrame(() => { this.frame = 0; this.paint(); }); }
+  paint() {
+    const bars = [], s = getSelection(), page = this.el.parentNode, r = s.rangeCount && !s.isCollapsed && s.getRangeAt(0);
+    const { a, b } = r && this.el.clientHeight && this.el.contains(r.commonAncestorContainer) && this.selection() || {};
+    if (a && b) {
+      const o = page.getBoundingClientRect(), h = parseFloat(getComputedStyle(this.el).lineHeight), divs = this.el.children;
+      const left0 = o.left - page.scrollLeft, top0 = o.top - page.scrollTop;
+      // Only what is on the screen, and a little more.
+      let low = a.line, high = b.line;
+      while (low < high) { const n = (low + high) >> 1; if (divs[n].getBoundingClientRect().bottom < o.top - h * 5) low = n + 1; else high = n; }
+      for (let n = low; n <= b.line; n++) {
+        const box = divs[n].getBoundingClientRect(), rows = [];
+        if (box.top > o.bottom + h * 5) break;
+        const add = (row, left, right) => {
+          const near = (rows[row] ||= []).find(q => left <= q[1] + 1 && right >= q[0] - 1);
+          if (near) { near[0] = Math.min(near[0], left); near[1] = Math.max(near[1], right); } else rows[row].push([left, right]);
+        };
+        if (!this.lines[n]) { if (n < b.line) divs[n].dir === "rtl" ? add(0, box.right - h / 2, box.right) : add(0, box.left, box.left + h / 2); }
+        else {
+          const part = document.createRange();
+          part.selectNodeContents(divs[n]);
+          if (n === a.line) part.setStart(...this.point(a));
+          if (n === b.line) part.setEnd(...this.point(b));
+          const last = Math.round(box.height / h) - 1;
+          for (const q of [...part.getClientRects()].sort((x, y) => x.left - y.left)) {
+            const left = Math.max(q.left, box.left), right = Math.min(q.right, box.right);
+            if (right > left) add(Math.max(0, Math.min(last, Math.floor(((q.top + q.bottom) / 2 - box.top) / h))), left, right);
+          }
+        }
+        rows.forEach((list, row) => { for (const [left, right] of list) {
+          const bar = document.createElement("div");
+          bar.className = "bar";
+          bar.style.cssText = `left:${left - left0}px;top:${box.top - top0 + row * h}px;width:${right - left}px;height:${h}px`;
+          bars.push(bar);
+        } });
+      }
+    }
+    this.marks.replaceChildren(...bars);
   }
   get text() { return this.lines.join("\n"); }
   // From the server: keeps the cursor where it was, as far as possible.
@@ -66,13 +115,17 @@ class NoteEditor {
     const r = s.getRangeAt(0), a = this.place(r.startContainer, r.startOffset), b = this.place(r.endContainer, r.endOffset);
     return a && b && { a, b };
   }
-  caret({ line, col }) {
-    line = Math.min(line, this.lines.length - 1); col = Math.min(col, this.lines[line].length);
+  // The place on the page: [node, offset].
+  point({ line, col }) {
     const div = this.el.children[line], walk = document.createTreeWalker(div, NodeFilter.SHOW_TEXT);
     let node, left = col;
     while ((node = walk.nextNode()) && left > node.length) left -= node.length;
-    getSelection().collapse(node || div, node ? left : 0);
-    div.scrollIntoView({ block: "nearest" });
+    return [node || div, node ? left : 0];
+  }
+  caret({ line, col }) {
+    line = Math.min(line, this.lines.length - 1); col = Math.min(col, this.lines[line].length);
+    getSelection().collapse(...this.point({ line, col }));
+    this.el.children[line].scrollIntoView({ block: "nearest" });
   }
   slice(a, b) {
     if (a.line === b.line) return this.lines[a.line].slice(a.col, b.col);

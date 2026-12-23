@@ -50,7 +50,9 @@ header button[aria-pressed=true]{color:var(--accent)}
 .r>b.rtl span{unicode-bidi:normal}
 .cursor{position:absolute;pointer-events:none;width:2px;background:var(--fg)}
 .screen:not(.live) .cursor{opacity:.45}
-.note{position:absolute;left:0;z-index:2;height:var(--h);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:ltr;background:var(--warn-bg);cursor:default;user-select:none;-webkit-user-select:none}
+/* Under the note, half of the first line would look out. */
+.grid:has(.note) :is(.cursor,.cursor + .r){visibility:hidden}
+.note{position:absolute;top:-6px;left:0;z-index:2;height:var(--h);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:ltr;background:var(--warn-bg);cursor:default;user-select:none;-webkit-user-select:none}
 #probe{position:absolute;visibility:hidden;white-space:pre}
 .tab{border-bottom:3px solid var(--tab,transparent)}
 .tab .dot{width:9px;height:9px;border-radius:50%;margin-left:12px;margin-right:-14px;flex:none}
@@ -114,7 +116,7 @@ html,body{overscroll-behavior:none}
 #fonts .sub{color:var(--dim)}
 .grid{isolation:isolate}
 .bar{position:absolute;pointer-events:none;background:var(--select);mix-blend-mode:var(--select-blend)}
-.grid ::selection{background:transparent}
+.grid ::selection,#note-text ::selection{background:transparent}
 #usage{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;color:var(--dim);font-size:13px;white-space:nowrap}
 .meter{display:flex;justify-content:space-between;gap:5px;padding-bottom:4px;background:linear-gradient(var(--meter,var(--accent)) 0 0) 0 100%/var(--used) 3px no-repeat,linear-gradient(var(--line) 0 0) 0 100%/100% 3px no-repeat}
 .meter b{color:var(--fg);font-weight:600}
@@ -122,10 +124,9 @@ html,body{overscroll-behavior:none}
 .meter.full{--meter:var(--error)}
 .meter.full b{color:var(--error)}
 #toast{white-space:pre-line}
-#notes{position:absolute;inset:0;z-index:3;overflow:auto;background:var(--bg)}
+#notes{isolation:isolate;position:absolute;inset:0;z-index:3;overflow:auto;background:var(--bg)}
 #note-text{min-height:100%;padding:12px 16px 40px;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--fg);touch-action:auto}
 #note-text div{text-align:start}
 #note-text.empty::before{content:"Write your notes here…";position:absolute;color:var(--dim);pointer-events:none}
-#note-text ::selection{background:#38577e;color:#fff}
 #note-status{position:fixed;right:14px;bottom:8px;margin:0;color:var(--dim);font-size:12px;pointer-events:none}
 .noting #keys{display:none}

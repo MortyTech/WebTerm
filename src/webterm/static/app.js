@@ -156,13 +156,11 @@ class Tab {
     const n = document.createElement("div");
     n.className = "note"; n.setAttribute("role", "status"); n.textContent = text;
     this.grid.append(n); this.placeNote();
-    // It takes the place of tmux's status line, also when the size changes: so that line must not stay
-    // behind somewhere else. tmux draws everything again after connecting.
-    this.term.write(`\x18\x1b7\x1b[0m\x1b[${this.term.rows};1H\x1b[2K\x1b8`);
   }
+  // Right under the bar with the tabs, as large as the status line of tmux.
   placeNote() {
     const n = this.grid.querySelector(".note");
-    if (n) { n.style.top = (this.term.rows - 1) * cell.h + "px"; n.style.width = this.term.cols * cell.w + "px"; }
+    if (n) n.style.width = this.term.cols * cell.w + "px";
   }
   open() { return this.ws?.readyState === 1; }
   sendBytes(b) {
@@ -898,7 +896,7 @@ const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
 // The notes take the place of the terminal until a tab, the button or Esc brings it back.
 let noting = false;
 const notes = new Notes($("note-text"), { rtl: () => autoRtl, store, message: toast, status: text => { $("note-status").textContent = text; } });
-function fitNotes() { $("note-text").style.fontSize = fontSize + "px"; $("note-text").style.lineHeight = cell.h + "px"; }
+function fitNotes() { $("note-text").style.fontSize = fontSize + "px"; $("note-text").style.lineHeight = cell.h + "px"; notes.editor.repaint(); }
 async function showNotes(on) {
   if (on === noting) return;
   if (on) try { await notes.load(); } catch (e) { return toast(e.message); }
