@@ -268,14 +268,19 @@ class Tab {
     const g = this.grid.getBoundingClientRect(), row = Math.min(Math.max(Math.floor((e.clientY - g.top) / cell.h), f.top), f.end);
     let col = Math.floor((e.clientX - g.left) / cell.w);
     // Right-to-left letters are not drawn in their own columns: take the one under the mouse, or the nearest.
+    // In the empty space after them, and on the outer half of the last one, the cursor goes to the end of the
+    // line: Claude Code knows where that is, also after spaces.
     if (this.rows[row]?.lines?.length) {
       const range = document.createRange();
-      let best = Infinity;
+      let best = Infinity, end = Infinity;
       for (const m of this.rows[row].map) {
+        if (m.x < f.left + 2) continue;       // the ❯ in front
         range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
         const q = range.getBoundingClientRect(), far = Math.max(q.left - e.clientX, e.clientX - q.right, 0);
         if (q.width && far < best) { best = far; col = m.x; }
+        if (q.width && q.left < end) end = q.left + (m === this.rows[row].map.at(-1) ? q.width / 2 : 0);
       }
+      if (e.clientX < end) col = this.term.cols - 1;
     }
     return [Math.min(Math.max(col, f.left), this.term.cols - 1), row];
   }
@@ -308,9 +313,9 @@ class Tab {
       if (!this.field()) return false;
       if (e.type !== "keydown" || e.repeat || this.marked === "all" && this.fieldText()) return true;
       if (!cells.length || cells.at(-1)[2].isDim()) return true;      // only the grey example
-      const f = this.field(), last = cells.at(-1);
+      const f = this.field(), last = [this.term.cols - 1, f.end];      // past the end: also takes spaces there
       this.unselect(); this.marked = "all"; this.fieldCopy();
-      this.mouse([[0, f.left + 2, f.top], [32, f.left + 3, f.top], [32, last[1], last[0]], [0, last[1], last[0], 1]], true);
+      this.mouse([[0, f.left + 2, f.top], [32, f.left + 3, f.top], [32, ...last], [0, ...last, 1]], true);
       return true;
     }
     if (e.type !== "keydown" || e.repeat) return true;

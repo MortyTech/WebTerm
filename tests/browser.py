@@ -626,6 +626,22 @@ finally:
         press(main + "+a", main + "+x"); inbox.wait_for_timeout(300); got += [box(), inbox.evaluate("navigator.clipboard.readText()")]
         press(main + "+a", "Backspace"); inbox.keyboard.type("ok"); inbox.wait_for_timeout(300); got.append(box())
         check("the message box: typing replaces, select all and cut", got == ["bye  world", "bye  world", "new", "", "new", "ok"], got)
+        # A click in the empty space after Persian text goes to its end, also after spaces.
+        ends = []
+        for text in ("سلام خوبی", "سلام خوبی   ", "سلام tmux", "تست --long"):
+            press(main + "+a", "Backspace"); inbox.keyboard.type(text); inbox.wait_for_timeout(300)
+            left = inbox.evaluate("""() => { const f = active.field(), r = document.createRange(), row = active.rows[f.top]; let least = 1e9;
+              for (const m of row.map) { if (m.x < f.left + 2) continue; r.setStart(m.node, m.at); r.setEnd(m.node, m.at + m.len); const q = r.getBoundingClientRect(); if (q.width) least = Math.min(least, q.left); }
+              return [least, row.getBoundingClientRect().top + 8, active.grid.getBoundingClientRect().left]; }""")
+            for x in (left[0] - 150, left[0] - 3, left[2] + 5, *([left[0] + 1] if text.strip().endswith("ی") else [])):
+                inbox.mouse.click(left[0] + 30, left[1]); inbox.wait_for_timeout(550)
+                before = inbox.evaluate("active.term.buffer.active.cursorX")
+                inbox.mouse.click(x, left[1]); inbox.wait_for_timeout(550)
+                ends.append((text, before < len(text) + 2, inbox.evaluate("active.term.buffer.active.cursorX") - len(text) - 2))
+        check("the message box: a click after the text goes to its end", all(b and at == 0 for _, b, at in ends), ends)
+        inbox.keyboard.type("   "); press(main + "+a", "Backspace"); inbox.wait_for_timeout(300)
+        check("the message box: select all takes the spaces at the end", inbox.evaluate("active.term.buffer.active.cursorX") == 2)
+        inbox.keyboard.type("ok"); inbox.wait_for_timeout(300)
         g = inbox.locator(".screen:not(.hide) .grid").bounding_box()
         inbox.mouse.move(g["x"] + 5, g["y"] + 8); inbox.mouse.down(); inbox.mouse.move(g["x"] + 90, g["y"] + 8, steps=4); inbox.mouse.up(); inbox.wait_for_timeout(200)
         got = [inbox.evaluate("!!active.sel?.done"), inbox.evaluate("active.marked")]
