@@ -111,16 +111,16 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_timeout(200)
         check("two lines", clip() == "Plain English stays left to right.\nسلام! این خط فارسی از راست شروع می‌شود.", clip())
         look = """() => { const b = [...document.querySelectorAll('.bar')].map(b => b.getBoundingClientRect());
-          return { n: b.length, high: b.every(q => Math.abs(q.height - cell.h) < .1), rows: new Set(b.map(q => Math.round(q.top))).size, wide: Math.max(0, ...b.map(q => q.width)) }; }"""
+          return { n: b.length, high: b.every(q => Math.abs(q.height - cell.h) < .1), rows: new Set(b.map(q => Math.round(q.top))).size, color: getComputedStyle(document.querySelector('.bar') || document.body).backgroundColor, wide: Math.max(0, ...b.map(q => q.width)) }; }"""
         page.mouse.move(right - 1, y2 + cell_h(page))
         page.mouse.down()
         page.mouse.move(right - 995, y2 + cell_h(page), steps=8)
         r = page.evaluate(look)
-        check("one even highlight over Persian and English", r["n"] == 1 and r["high"] and r["wide"] > 400, r)
+        check("one even highlight over Persian and English", r["n"] == 1 and r["high"] and r["wide"] > 400 and r["color"] == "rgb(56, 87, 126)", r)
         shot(page, "../.work/bar1.png")
         page.mouse.move(right - 900, y2 + 7 * cell_h(page), steps=8)
         r = page.evaluate(look)
-        check("even highlight over many rows", r["high"] and r["rows"] == 7, r)
+        check("only text is highlighted", r["high"] and r["rows"] == 6 and r["wide"] < 700, r)
         shot(page, "../.work/bar2.png")
         page.mouse.up()
         page.mouse.click(left + 300, y)
@@ -156,15 +156,95 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.evaluate("navigator.clipboard.writeText('before')")
         page.keyboard.press("Control+c")
         page.wait_for_timeout(200)
-        check("Ctrl+C copies the rectangle", "running" in clip() and page.locator(".block:not(.bar)").count() == 1, clip())
+        check("Ctrl+C copies the rectangle", "running" in clip() and page.locator(".bar").count() == 1, clip())
         page.keyboard.press("a")
         page.keyboard.press("Backspace")
         page.wait_for_timeout(200)
-        check("a key removes the rectangle", page.locator(".block:not(.bar)").count() == 0)
+        check("a key removes the rectangle", page.locator(".bar").count() == 0)
         page.keyboard.down("Alt")
         page.mouse.click(left + 300, y)
         page.keyboard.up("Alt")
-        check("Alt+click selects nothing", page.locator(".block:not(.bar)").count() == 0)
+        check("Alt+click selects nothing", page.locator(".bar").count() == 0)
+        # Selections stay on their text while it scrolls: tmux history, then a program that scrolls itself.
+        fake = Path(folder) / "fake.py"
+        fake.write_text("""import os, re, sys, termios, tty
+rows, at = os.get_terminal_size().lines, 60
+def draw():
+    body = [("خط شماره %d متن فارسی" if i % 3 == 0 else "" if i % 7 == 0 else "}" if i % 5 == 0 else "row %d of the long text") % ((i,) if i % 3 == 0 or i % 7 and i % 5 else ()) for i in range(at, at + rows - 4)]
+    sys.stdout.write("\\x1b[H" + "".join(l + "\\x1b[K\\r\\n" for l in ["the title", *body, "─" * 60, "> input"]) + "at %d\\x1b[K" % at); sys.stdout.flush()
+old = termios.tcgetattr(0); tty.setraw(0)
+sys.stdout.write("\\x1b[?1049h\\x1b[?1000h\\x1b[?1006h"); draw()
+try:
+    while b"q" not in (data := os.read(0, 4096)):
+        for up in re.findall(rb"\\x1b\\[<6([45]);", data):
+            at = max(0, min(200, at + (3 if up == b"5" else -3))); draw()
+finally:
+    sys.stdout.write("\\x1b[?1000l\\x1b[?1006l\\x1b[?1049l"); sys.stdout.flush(); termios.tcsetattr(0, 0, old)
+""")
+        long = lambda i: (f"خط شماره {i} متن فارسی" if i % 3 == 0 else "" if i % 7 == 0 else "}" if i % 5 == 0 else f"row {i} of the long text")
+        lit = """() => { const g = active.grid.getBoundingClientRect(); return [...document.querySelectorAll('.bar')].map(b => { const q = b.getBoundingClientRect();
+          return active.rows.slice(Math.round((q.top - g.top) / cell.h), Math.round((q.bottom - g.top) / cell.h)).map(r => r.textContent.trim()); }).flat(); }"""
+        find = lambda t: page.evaluate("t => { const r = active.rows.find(r => r.textContent.trim() === t)?.getBoundingClientRect(); return r ? [r.left, r.right, r.top + r.height / 2] : null; }", t)
+        def wheel(lines):
+            page.mouse.wheel(0, lines * h + (2 if lines > 0 else -2))
+            page.wait_for_timeout(1300)
+        for name, start, begin in (("tmux", f"clear; seq 0 90 | sed 's/^/number /'", 80), ("program", f"{sys.executable} {fake}", 64)):
+            page.keyboard.type(start)
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(900)
+            say = (lambda i: f"number {i}") if name == "tmux" else long
+            a, b, ya = find(say(begin))
+            page.mouse.move(a + 1, ya)
+            page.mouse.down()
+            page.mouse.move(a + 30 * w, ya + 2 * h, steps=6)
+            page.mouse.up()
+            page.wait_for_timeout(150)
+            want = [say(i) for i in range(begin, begin + 3)]
+            check(f"{name}: selected", clip().split("\n") == want, clip())
+            marked = [t for t in want if t]
+            before = page.evaluate(lit)
+            wheel(-4)
+            after = page.evaluate(lit)
+            moved = find(say(begin))
+            check(f"{name}: the highlight stays on its text", before == marked and after == marked and moved and moved[2] > ya + h, (before, after, moved, ya))
+            shot(page, f"../.work/{name}.png")
+            wheel(-60 if name == "tmux" else -14)
+            gone = page.evaluate(lit)
+            wheel(60 if name == "tmux" else 14)
+            wheel(2)
+            check(f"{name}: also after going away and back", gone == [] and page.evaluate(lit) == marked, (gone, page.evaluate(lit)))
+            wheel(-30 if name == "tmux" else 6)
+            for block in (False, True):
+                top = int(page.evaluate("active.rows.slice(1).map(r => /(\\d+)/.exec(r.textContent)).find(Boolean)[1]"))
+                first = next(i for i in range(top + 1, top + 9) if "of" in say(i) or "number" in say(i))
+                a, b, ya = find(say(first))
+                page.mouse.move(a + 1, ya)
+                if block:
+                    page.keyboard.down("Alt")
+                page.mouse.down()
+                page.mouse.move(a + 40 * w, ya + h, steps=4)
+                page.mouse.move(a + 40 * w, ya + h + 1)
+                page.mouse.wheel(0, (20 if name == "tmux" else 10) * h)
+                page.wait_for_timeout(2500)
+                page.mouse.up()
+                page.keyboard.up("Alt")
+                page.wait_for_timeout(200)
+                got = clip().split("\n")
+                if block and name == "program":      # Persian is on the right, outside the rectangle
+                    good = [say(i) if i % 3 else "" for i in range(first, first + len(got))]
+                else:
+                    good = [say(i) for i in range(first, first + len(got))]
+                check(f"{name}: scrolling while dragging takes more{' (rectangle)' if block else ''}", len(got) > 8 and got == good, got)
+                shot(page, f"../.work/{name}-{block}.png")
+                wheel(-(20 if name == "tmux" else 10))
+            page.mouse.click(a + 300, ya)
+            page.wait_for_timeout(100)
+            check(f"{name}: a click removes the highlight", page.locator(".bar").count() == 0)
+            page.keyboard.press("q")
+            page.wait_for_timeout(400)
+        page.keyboard.type(f"clear; cat {demo}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(600)
         page.mouse.dblclick(left + 20, y)
         page.wait_for_timeout(200)
         check("double click copies a word", clip().strip() == "Plain", clip())

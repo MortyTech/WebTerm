@@ -3,6 +3,7 @@ const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
 const { splitRow, isRtl } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
+const { Track } = require(S + "track.js");
 const cells = s => [...s].map(c => ({ c, w: 1 }));
 const rtl = s => splitRow(cells(s)).filter(p => p.rtl).map(p => [...s].slice(p.from, p.to).join("").trim());
 
@@ -34,4 +35,37 @@ test("themes are readable", () => {
     const p = pageColors(t);
     assert.ok(contrast(p["--fg"], p["--panel"]) >= 4, t.id);
   }
+});
+
+// A screen of 12 rows: a title, 8 rows of a long text, an input box and a status line.
+const long = Array.from({ length: 200 }, (_, i) => i % 5 === 3 ? "" : i % 5 === 4 ? "}" : `line ${i}`);
+const screen = (at, clock = 1) => ["title", ...long.slice(at, at + 8), "────", "❯", `status ${clock}`].map(s => s.padEnd(20));
+const seen = t => { for (let y = t.top; y <= t.bottom; y++) assert.equal(t.lines.get(y + t.offset).text.trimEnd(), long[y + t.offset - 1 + t.start]); };
+test("text is followed while it scrolls", () => {
+  const t = new Track(screen(100), () => null);
+  t.start = 100;
+  let at = 100;
+  for (const by of [3, 3, 2, 1, 3, -1, -3, -3, -3, -3, -2, -3, 1]) {
+    at += by; t.update(screen(at, at));
+    assert.equal(t.offset, at - 100); assert.equal(t.lost, false); seen(t);
+  }
+  for (let i = 90; i < 118; i++) if (t.lines.get(i - 99)) assert.equal(t.lines.get(i - 99).text.trimEnd(), long[i]);
+  assert.deepEqual([t.top, t.bottom], [1, 8]);
+});
+test("a small change or a new line is not scrolling", () => {
+  const rows = ["$ ls", "a", "b", "$", "", ""].map(s => s.padEnd(9)), t = new Track(rows, () => null);
+  t.update(["$ ls", "a", "b", "$", "$", ""].map(s => s.padEnd(9)));
+  assert.equal(t.offset, 0);
+  t.update(["$ ls", "a", "b", "$", "$ x", ""].map(s => s.padEnd(9)));
+  assert.equal(t.offset, 0); assert.equal(t.lost, false);
+});
+test("another screen hides the selection until the text is back", () => {
+  const t = new Track(screen(100), () => null);
+  t.update(screen(102)); t.update(screen(20)); assert.equal(t.lost, true);
+  t.update(screen(101)); assert.equal(t.lost, false); assert.equal(t.offset, 1);
+});
+test("the position tmux shows is not part of the text", () => {
+  const t = new Track(["one two three four", "b", "c", "d"].map(s => s.padEnd(20)), () => null);
+  t.update(["zero".padEnd(15) + "[1/9]", ...["one two three four", "b", "c"].map(s => s.padEnd(20))]);
+  assert.equal(t.offset, -1); assert.equal(t.lines.get(-1).key, "zero");
 });

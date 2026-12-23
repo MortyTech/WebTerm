@@ -100,5 +100,6 @@ html,body{overscroll-behavior:none}
 #fonts bdi{font-size:18px;line-height:1.6;min-width:72px}
 #fonts button{gap:14px}
 #fonts .sub{color:var(--dim)}
-.block{position:absolute;pointer-events:none;background:var(--accent);opacity:.35}
+.grid{isolation:isolate}
+.bar{position:absolute;pointer-events:none;background:var(--select);mix-blend-mode:var(--select-blend)}
 .grid ::selection{background:transparent}

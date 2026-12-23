@@ -5,7 +5,6 @@ const store = {
   set(k, v) { localStorage[k] = JSON.stringify(v); },
 };
 let theme = THEMES[0];
-let block = null;       // the rectangle selected with Alt or Option held
 let fontSize = store.get("size", 14), autoRtl = store.get("auto", true);
 let cell = { w: 8, h: 18 };
 let tabs = [], active = null, sessions = [];
@@ -48,6 +47,8 @@ function setTheme(id) {
   theme = THEMES.find(t => t.id === id) || THEMES[0];
   const root = document.documentElement, page = pageColors(theme);
   for (const [k, v] of Object.entries(page)) root.style.setProperty(k, v);
+  root.style.setProperty("--select", theme.light ? "#b3d7ff" : "#38577e");
+  root.style.setProperty("--select-blend", theme.light ? "darken" : "lighten");     // the text keeps its color
   root.style.colorScheme = theme.light ? "light" : "dark";
   document.querySelector("meta[name=theme-color]").content = page["--bar"];
   for (const t of tabs) { t.term.options.theme = engineTheme(); t.keys = []; t.schedule(); }
@@ -198,6 +199,7 @@ class Tab {
     // Anything that also writes in the field is sent from there, see phoneTyping.
     if (touch && (e.keyCode === 229 || e.isComposing || e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey)) return false;
     if (e.type === "keydown") this.keyDone?.();
+    if (e.type === "keydown" && !e.metaKey && !/^(Shift|Control|Alt|Meta)$/.test(e.key)) this.unselect();
     let seq = "";
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) seq = "\x1b\r";
     else if (/^Arrow(Left|Right)$/.test(e.key) && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -215,11 +217,11 @@ class Tab {
   }
   size() { this.send({ t: "size", cols: this.term.cols, rows: this.term.rows }); }
   fit() {
-    clearBlock();
     this.grid.style.fontSize = fontSize + "px";
     this.grid.style.setProperty("--h", cell.h + "px");
     const cols = Math.max(20, Math.floor((this.el.clientWidth - 16) / cell.w));
     const rows = Math.max(5, Math.floor((this.el.clientHeight - 12) / cell.h));
+    if (cols !== this.term.cols) this.unselect();
     if (cols !== this.term.cols || rows !== this.term.rows) { this.term.resize(cols, rows); this.size(); }
     this.keys = []; this.schedule();
   }
@@ -227,7 +229,7 @@ class Tab {
   onMouseUp(e) {
     const down = this.down;
     this.down = null;
-    if (block || !getSelection().isCollapsed) return;
+    if (this.sel || !getSelection().isCollapsed) return;
     if (down && linkKey(e)) {
       const url = this.linkAt(e);
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -250,7 +252,7 @@ class Tab {
       for (let x = 0; line && x < this.term.cols; x++) s += (line.getCell(x)?.getChars() || " ")[0];
       lines.push(s);
     }
-    this.links = findLinks(lines);
+    this.links = findLinks(lines); this.texts = lines;
   }
   cellAt(e) {
     const g = this.grid.getBoundingClientRect();
@@ -278,16 +280,25 @@ class Tab {
   // pixels > 0 goes back in the output
   scrollBy(pixels, at) {
     this.wheel += pixels;
-    clearBlock();
     const g = this.grid.getBoundingClientRect();
     const col = Math.floor((at.clientX - g.left) / cell.w), row = Math.floor((at.clientY - g.top) / cell.h);
     if (this.wheelTimer) return;
-    this.wheelTimer = setTimeout(() => {
+    const step = () => {
       this.wheelTimer = 0;
-      const lines = Math.trunc(this.wheel / cell.h);
+      let lines = Math.trunc(this.wheel / cell.h);
+      if (this.sel && lines) {
+        // Go in steps that leave a part of the old screen visible, so that the text can be followed.
+        // Some programs move several lines at every step of the wheel: this.pace learns how many.
+        if (this.stepAt && performance.now() - this.stepAt < 250) { this.wheelTimer = setTimeout(step, 15); return; }
+        const most = Math.max(1, Math.floor(this.term.rows / 3 / (this.pace || 4)));
+        lines = Math.max(-most, Math.min(most, lines));
+        this.stepAt = performance.now(); this.stepLines = Math.abs(lines);
+      }
       this.wheel -= lines * cell.h;
       if (lines) this.send({ t: "scroll", lines, col, row });
-    }, 40);
+      if (this.sel && Math.abs(this.wheel) >= cell.h) this.wheelTimer = setTimeout(step, 15);
+    };
+    this.wheelTimer = setTimeout(step, 40);
   }
   onTouch(e) {
     const t = e.touches[0] || e.changedTouches[0], now = performance.now();
@@ -331,7 +342,12 @@ class Tab {
   }
   schedule() {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => { this.frame = 0; if (this === active) this.draw(); });
+    const draw = () => { this.quiet = this.quietFrom = 0; this.frame = requestAnimationFrame(() => { this.frame = 0; if (this === active) this.draw(); }); };
+    if (!this.sel) return draw();
+    // A screen can come in pieces. Text is followed from whole screens, so wait for a short pause.
+    const now = performance.now();
+    this.quietFrom ||= now; clearTimeout(this.quiet);
+    this.quiet = setTimeout(draw, now - this.quietFrom > 100 ? 0 : 16);
   }
   style(c, inverse = c.isInverse()) {
     const bgIndex = c.getBgColor();
@@ -377,7 +393,6 @@ class Tab {
       if (y === curY) key += "@" + curX;
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
-      if (block?.done && y >= block.top && y < block.bottom) clearBlock();    // the text under it changed
       this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
@@ -395,7 +410,7 @@ class Tab {
       s.display = "inline-block"; s.transformOrigin = "right"; s.transform = `scaleX(${fit})`; s.marginLeft = -left + "px";
     }
     this.placeCursor(curX, curY);
-    drawSelection();
+    this.follow();
   }
   drawRow(row, cells, curX, fresh) {
     row.textContent = ""; row.map = []; row.lines = [];
@@ -462,6 +477,123 @@ class Tab {
       left = (box(m) && !/[A-Za-z0-9]/.test(text) ? b.right - 1 : b.left) - g.left;
     }
     this.cursor.style.cssText += `;left:${Math.max(0, left)}px;top:${y * cell.h}px;height:${cell.h}px`;
+  }
+  // The selection: two ends, each a line of this.sel.track and a column. A rectangle uses the
+  // columns as they are seen, other selections the columns of the text.
+  readRow(y, cut) {
+    const left = this.grid.getBoundingClientRect().left, range = document.createRange();
+    return (this.rows[y]?.map || []).filter(m => m.x + m.w <= cut).map(m => {
+      let middle = (m.x + m.w / 2) * cell.w;
+      if (m.node.parentElement?.closest("b.rtl")) {
+        range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
+        const q = range.getBoundingClientRect();
+        middle = (q.left + q.right) / 2 - left;
+      }
+      return { x: m.x, w: m.w, c: m.node.data.substr(m.at, m.len), middle };
+    });
+  }
+  select(from, block) {
+    const track = new Track(this.texts, (y, cut) => this.readRow(y, cut));
+    this.sel = { track, block, from, to: from, done: false, text: "" };
+    track.keep = v => { const s = this.sel; return !!s?.done && v >= Math.min(s.from.v, s.to.v) && v <= Math.max(s.from.v, s.to.v); };
+    return this.sel;
+  }
+  unselect() {
+    if (!this.sel) return;
+    this.sel = null; this.stepAt = 0; this.paint();
+  }
+  // The end of the selection follows the mouse, also when the text moves under it.
+  extend(x, y) {
+    const s = this.sel, t = s.track, g = this.grid.getBoundingClientRect();
+    if (t.lost) return;
+    const row = Math.min(Math.max(Math.floor((y - g.top) / cell.h), t.top), t.bottom);
+    s.to = { v: row + t.offset, ...this.spot(x, g.top + (row + .5) * cell.h) };
+    this.paint();
+  }
+  // The column of the text and the column seen at a point.
+  spot(x, y) {
+    const g = this.grid.getBoundingClientRect(), row = Math.min(Math.max(Math.floor((y - g.top) / cell.h), 0), this.term.rows - 1);
+    const seen = Math.min(Math.max(Math.round((x - g.left) / cell.w), 0), this.term.cols);
+    const at = letterAt(this, x, y);
+    return { col: at ? columnOf(this.rows[row], ...at) ?? seen : seen, seen };
+  }
+  // After every drawing: find where the selected text is now.
+  follow() {
+    const s = this.sel;
+    if (s) {
+      const before = s.track.offset;
+      if (this.texts.some((t, y) => t !== s.track.last[y]) || this.texts.length !== s.track.last.length) {
+        s.track.update(this.texts);
+        const by = Math.abs(s.track.offset - before);
+        if (by && this.stepAt) this.pace = Math.max(1, by / this.stepLines);
+        this.stepAt = 0;
+        if (!s.done && drag?.on) this.extend(drag.x, drag.y);
+      }
+    }
+    this.paint();
+  }
+  ends() {
+    const { from, to } = this.sel;
+    return from.v < to.v || from.v === to.v && from.col <= to.col ? [from, to] : [to, from];
+  }
+  selected() {
+    const s = this.sel, [a, b] = this.ends(), out = [];
+    const left = Math.min(a.seen, b.seen) * cell.w, right = Math.max(a.seen, b.seen) * cell.w;
+    for (let v = a.v; v <= b.v; v++) {
+      let line = "", before = null;
+      for (const m of s.track.lines.get(v)?.data || []) {
+        const inside = s.block ? m.middle > left && m.middle < right : (v > a.v || m.x >= a.col) && (v < b.v || m.x < b.col);
+        if (!inside) { before = null; continue; }
+        // Blanks at the end of a Persian cell are not drawn: put them back.
+        if (before) line += " ".repeat(Math.max(0, m.x - before.x - before.w));
+        line += m.c; before = m;
+      }
+      out.push(line);
+    }
+    return out.join("\n");
+  }
+  paint() {
+    const bars = [], add = (left, right, y, rows = 1) => {
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      bar.style.cssText = `left:${left}px;top:${y * cell.h}px;width:${right - left}px;height:${rows * cell.h}px`;
+      bars.push(bar);
+    };
+    const s = this.sel, native = s ? null : nativeEnds(this);
+    if (s && !s.track.lost || native) {
+      const [a, b] = native || this.ends(), t = s?.track || { offset: 0, top: 0, bottom: this.rows.length - 1 };
+      const top = Math.max(t.top, a.v - t.offset), bottom = Math.min(t.bottom, b.v - t.offset);
+      if (s?.block) {
+        if (top <= bottom && a.seen !== b.seen) add(Math.min(a.seen, b.seen) * cell.w, Math.max(a.seen, b.seen) * cell.w, top, bottom - top + 1);
+      } else {
+        for (let y = top; y <= bottom; y++) {
+          const v = y + t.offset;
+          if (s?.track.lines.get(v)?.gone) continue;
+          for (const [left, right] of this.runs(y, v > a.v ? 0 : a.col, v < b.v ? Infinity : b.col)) add(left, right, y);
+        }
+      }
+    }
+    for (const bar of this.bars || []) bar.remove();
+    this.bars = bars;
+    this.grid.append(...bars);
+  }
+  // Where the text between two columns is on the screen, without the blanks around it.
+  runs(y, from, to) {
+    const map = (this.rows[y]?.map || []).filter(m => m.x >= from && m.x < to), blank = m => !m.node.data.substr(m.at, m.len).trim();
+    while (map.length && blank(map[0])) map.shift();
+    while (map.length && blank(map.at(-1))) map.pop();
+    const left = this.grid.getBoundingClientRect().left, range = document.createRange(), found = [];
+    for (let i = 0; i < map.length;) {
+      const first = map[i];
+      while (i < map.length && map[i].node === first.node) i++;
+      range.setStart(first.node, first.at); range.setEnd(first.node, map[i - 1].at + map[i - 1].len);
+      for (const q of range.getClientRects()) if (q.width) found.push([q.left - left, q.right - left]);
+    }
+    return found.sort((a, b) => a[0] - b[0]).reduce((done, r) => {
+      const last = done.at(-1);
+      if (last && r[0] <= last[1] + 3) last[1] = Math.max(last[1], r[1]); else done.push(r);
+      return done;
+    }, []);
   }
   close() {
     this.closed = true; clearTimeout(this.timer); this.ws.close(); this.term.dispose(); this.el.remove();
@@ -560,7 +692,6 @@ document.addEventListener("keydown", e => {
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
-  clearBlock();
   active = tab; tab.alert = null;
   for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
   tab.fit(); save(); drawTabs();
@@ -817,13 +948,15 @@ document.addEventListener("keydown", e => {
     e.preventDefault(); e.stopPropagation();
     return select(tabs[(tabs.indexOf(active) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
   }
+  const free = document.activeElement === document.body;
+  if (active?.sel?.done && !active.sel.track.lost && e.code === "KeyC" && !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey && free)) {
+    e.preventDefault(); e.stopPropagation(); copied = "";
+    return copySelection();
+  }
   // After selecting text the focus is on the page: pass typing to the terminal.
   if (document.activeElement !== document.body || !active || e.metaKey || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return;
-  if (e.ctrlKey && (e.key === "c" || e.code === "KeyC") && (block || !getSelection().isCollapsed)) {
-    if (block) { e.preventDefault(); copied = ""; copySelection(); }
-    return;
-  }
-  e.preventDefault(); clearBlock(); getSelection().removeAllRanges(); active.term.focus();
+  if (e.ctrlKey && e.key === "c" && !getSelection().isCollapsed) return;
+  e.preventDefault(); active.unselect(); getSelection().removeAllRanges(); active.term.focus();
   if (e.key.length === 1 && !e.ctrlKey && !e.altKey) active.term.input(e.key);
   else active.term.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code, keyCode: e.keyCode, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
 }, true);
@@ -844,16 +977,16 @@ new ResizeObserver(() => { for (const t of tabs) t.fit(); }).observe($("screens"
 setInterval(() => { if (!$("app").hidden && !document.hidden) refresh().catch(() => {}); }, 5000);
 start().catch(showLogin);
 document.addEventListener("copy", e => {   // drop the blanks that pad every terminal row
-  if (document.activeElement?.closest("textarea,input") || !block && getSelection().isCollapsed) return;
+  if (document.activeElement?.closest("textarea,input") || !active?.sel && getSelection().isCollapsed) return;
   e.preventDefault();
   e.clipboardData.setData("text/plain", selectedText());
 });
-const selectedText = () => (block ? block.text : getSelection().toString()).replace(/[ \t]+$/gm, "");
+const selectedText = () => (active?.sel ? active.sel.text : getSelection().toString()).replace(/[ \t]+$/gm, "");
 // Like iTerm: selecting text in the terminal also copies it.
 let copied = "";
 async function copySelection() {
-  const s = getSelection(), text = !block && s.isCollapsed ? "" : selectedText();
-  if (!text.trim() || !block && !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
+  const s = getSelection(), text = !active?.sel && s.isCollapsed ? "" : selectedText();
+  if (!text.trim() || !active?.sel && !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
   if (text === copied) return;
   copied = text;
   // Safari allows this only right inside the mouse event, so nothing may wait before it.
@@ -862,110 +995,78 @@ async function copySelection() {
 }
 // Dragging selects. The browser takes the blank margin right of a Persian line for the end of
 // the text, though it is the start: so keep every point of the drag on the letters.
+// With Alt (Option on a Mac) held, it selects a rectangle instead of whole lines.
 let drag = null;
-function letterAt(e) {
-  const g = active.grid.getBoundingClientRect(), { cols, rows } = active.term;
-  const x = Math.min(Math.max(e.clientX, g.left + 1), g.left + cols * cell.w - 1);
-  const y = Math.min(Math.max(e.clientY, g.top + 1), g.top + rows * cell.h - 1);
+function letterAt(tab, left, top) {
+  const g = tab.grid.getBoundingClientRect(), { cols, rows } = tab.term;
+  const x = Math.min(Math.max(left, g.left + 1), g.left + cols * cell.w - 1);
+  const y = Math.min(Math.max(top, g.top + 1), g.top + rows * cell.h - 1);
   const p = document.caretPositionFromPoint?.(x, y), r = p ? null : document.caretRangeFromPoint?.(x, y);
   const node = p ? p.offsetNode : r?.startContainer;
-  return node && active.grid.contains(node) ? [node, p ? p.offset : r.startOffset] : null;
+  return node && tab.grid.contains(node) ? [node, p ? p.offset : r.startOffset] : null;
 }
-// The browser paints a selection as high as each font, so Persian would stand out from English.
-// Its own color is off (see app.css): paint bars in the exact height of the rows instead.
-let bars = [];
-function drawSelection() {
-  const s = getSelection(), fresh = [];
-  if (active && !s.isCollapsed && s.rangeCount) {
-    const all = s.getRangeAt(0), part = document.createRange(), g = active.grid.getBoundingClientRect();
-    const chosen = active.rows.map((row, y) => [row, y]).filter(([row]) => all.intersectsNode(row));
-    for (const [row, y] of chosen) {
-      let runs = [];
-      if (y > chosen[0][1] && y < chosen.at(-1)[1]) runs = [[0, active.term.cols * cell.w]];
-      else {
-        for (const node of new Set((row.map || []).map(m => m.node))) {
-          if (!all.intersectsNode(node)) continue;
-          part.setStart(node, node === all.startContainer ? all.startOffset : 0);
-          part.setEnd(node, node === all.endContainer ? all.endOffset : node.length);
-          if (!part.collapsed) for (const q of part.getClientRects()) if (q.width) runs.push([q.left - g.left, q.right - g.left]);
-        }
-        runs = runs.sort((a, b) => a[0] - b[0]).reduce((done, r) => {
-          const last = done.at(-1);
-          if (last && r[0] <= last[1] + 3) last[1] = Math.max(last[1], r[1]); else done.push(r);
-          return done;
-        }, []);
-      }
-      for (const [left, right] of runs) {
-        const bar = document.createElement("div");
-        bar.className = "block bar";
-        bar.style.cssText = `left:${left}px;top:${y * cell.h}px;width:${right - left}px;height:${cell.h}px`;
-        fresh.push(bar);
-      }
-    }
-  }
-  for (const bar of bars) bar.remove();
-  bars = fresh;
-  if (bars.length) active.grid.append(...bars);
+// The column of a place between two letters.
+function columnOf(row, node, offset) {
+  const map = row?.map || [], here = document.createRange();
+  if (!map.length || !row.contains(node)) return null;
+  here.setStart(node, offset);
+  const m = map.find(m => m.node === node ? offset < m.at + m.len : here.comparePoint(m.node, m.at) > 0);
+  return m ? m.x : map.at(-1).x + map.at(-1).w;
 }
-document.addEventListener("selectionchange", drawSelection);
-// With Alt (Option on a Mac) held, dragging selects a rectangle instead of whole lines.
-function clearBlock() { block?.el.remove(); block = null; }
-function drawBlock(x, y) {
-  const g = active.grid.getBoundingClientRect(), { cols, rows } = active.term;
-  const col = x => Math.min(Math.max(Math.round((x - g.left) / cell.w), 0), cols);
-  const row = y => Math.min(Math.max(Math.floor((y - g.top) / cell.h), 0), rows - 1);
-  const [left, right] = [col(drag.x), col(x)].sort((a, b) => a - b), [top, last] = [row(drag.y), row(y)].sort((a, b) => a - b);
-  if (!block) {
-    getSelection().removeAllRanges();
-    block = { el: document.createElement("div"), text: "" };
-    block.el.className = "block"; active.grid.append(block.el);
-  }
-  Object.assign(block, { left, right, top, bottom: last + 1 });
-  block.el.style.cssText = `left:${left * cell.w}px;top:${top * cell.h}px;width:${(right - left) * cell.w}px;height:${(last + 1 - top) * cell.h}px`;
+// What the browser itself has selected: a double click, or a long press on a phone.
+function nativeEnds(tab) {
+  const s = getSelection();
+  if (tab !== active || s.isCollapsed || !s.rangeCount) return null;
+  const all = s.getRangeAt(0), ends = [];
+  tab.rows.forEach((row, v) => {
+    if (!all.intersectsNode(row)) return;
+    const inside = (row.map || []).filter(m => all.intersectsNode(m.node) &&
+      (m.node !== all.startContainer || m.at >= all.startOffset) && (m.node !== all.endContainer || m.at < all.endOffset));
+    if (inside.length) ends.push({ v, col: inside[0].x, seen: 0 }, { v, col: inside.at(-1).x + inside.at(-1).w, seen: 0 });
+  });
+  return ends.length ? [ends[0], ends.at(-1)] : null;
 }
-// The letters seen inside the rectangle. Persian letters are not drawn in their own columns,
-// so the middle of each letter on the screen decides.
-function blockText() {
-  const g = active.grid.getBoundingClientRect(), from = g.left + block.left * cell.w, to = g.left + block.right * cell.w;
-  const range = document.createRange();
-  return active.rows.slice(block.top, block.bottom).map(row => {
-    let line = "", before = null;
-    for (const m of row.map || []) {
-      range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
-      const q = range.getBoundingClientRect(), middle = (q.left + q.right) / 2;
-      if (middle <= from || middle >= to) { before = null; continue; }
-      // Blanks at the end of a Persian cell are not drawn: put them back.
-      if (before) line += " ".repeat(Math.max(0, m.x - before.x - before.w));
-      line += m.node.data.substr(m.at, m.len); before = m;
-    }
-    return line;
-  }).join("\n");
-}
+document.addEventListener("selectionchange", () => { if (active && !active.sel) active.paint(); });
 document.addEventListener("mousedown", e => {
   drag = null;
-  if (!e.button) clearBlock();
-  if (touch || !active || e.button || e.detail !== 1 || e.shiftKey || !e.target.closest?.(".screen")) return;
-  const from = letterAt(e);
-  if (!from && !e.altKey) return;
+  if (touch || !active || e.button || !e.target.closest?.(".screen")) return;
+  const more = e.shiftKey && active.sel?.done;      // Shift+click moves the end of the selection
+  if (!more) active.unselect();
+  if (e.detail !== 1 && !more) return;
   e.preventDefault();
   getSelection().removeAllRanges();
   document.activeElement?.blur();
-  drag = { from, x: e.clientX, y: e.clientY, block: e.altKey };
+  const row = Math.floor((e.clientY - active.grid.getBoundingClientRect().top) / cell.h);
+  drag = { tab: active, from: { v: Math.min(Math.max(row, 0), active.term.rows - 1), ...active.spot(e.clientX, e.clientY) }, x: e.clientX, y: e.clientY, block: e.altKey };
+  if (more) { drag.on = true; active.sel.done = false; active.extend(e.clientX, e.clientY); }
 });
 document.addEventListener("mousemove", e => {
   if (!drag) return;
-  if (!(e.buttons & 1)) { drag = null; return; }
+  if (drag.tab !== active) { drag = null; return; }
+  if (!(e.buttons & 1)) return endDrag();
   if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
-  if (drag.block ||= e.altKey) { drag.on = true; return drawBlock(e.clientX, e.clientY); }
-  const to = drag.from[0].isConnected && letterAt(e);
-  if (to) { drag.on = true; getSelection().setBaseAndExtent(...drag.from, ...to); }
+  if (!drag.on) { drag.on = true; active.select(drag.from, drag.block); }
+  if (!active.sel) { drag = null; return; }
+  if (e.altKey) active.sel.block = true;
+  drag.x = e.clientX; drag.y = e.clientY;
+  active.extend(drag.x, drag.y);
 });
-document.addEventListener("mouseup", () => {
+function endDrag() {
+  const tab = drag?.tab, on = drag?.on;
   drag = null;
-  if (block && !block.done) { block.text = blockText(); block.done = true; }
+  if (on && tab.sel) { tab.sel.text = tab.selected(); tab.sel.done = true; }
+}
+document.addEventListener("mouseup", e => {
+  if (e.button) return;
+  endDrag();
+  const ends = !touch && active && !active.sel && nativeEnds(active);
+  if (!ends) return;
+  const s = active.select(ends[0], false);         // from here on it follows its text too
+  s.to = ends[1]; s.text = active.selected(); s.done = true;
+  getSelection().removeAllRanges(); active.paint();
 }, true);
 // On Windows and Linux, letting go of Alt would open the browser's menu.
-document.addEventListener("keyup", e => { if (e.key === "Alt" && block) e.preventDefault(); }, true);
+document.addEventListener("keyup", e => { if (e.key === "Alt" && active?.sel) e.preventDefault(); }, true);
 let selecting = false, selectTimer;
 document.addEventListener("mousedown", e => { selecting = e.button === 0 && !!e.target.closest?.(".grid,.screen"); if (selecting) copied = ""; }, true);
 document.addEventListener("mouseup", e => { if (selecting && e.button === 0) { selecting = false; copySelection(); } }, true);
