@@ -326,6 +326,37 @@ async def click(sid, col, row):
     await tmux("send-keys", "-t", sid, "-l", f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
 
 
+async def mouse(sid, events):
+    """Mouse events for Claude Code's message box: [button, column, row, 1 when let go]."""
+    _, out, _ = await tmux("display-message", "-p", "-t", sid,
+                           "#{pane_in_mode} #{mouse_any_flag} #{mouse_sgr_flag} "
+                           "#{pane_left} #{pane_top} #{pane_width} #{pane_height}")
+    if len(out.split()) != 7:
+        return
+    in_mode, reads, sgr, left, top, width, height = map(int, out.split())
+    if in_mode or not reads or not sgr:
+        return
+    keys = ""
+    for button, col, row, *up in events[:50]:
+        x, y = max(1, min(width, int(col) - left + 1)), max(1, min(height, int(row) - top + 1))
+        keys += f"\x1b[<{int(button)};{x};{y}{'m' if up and up[0] else 'M'}"
+    await tmux("send-keys", "-t", sid, "-l", keys)
+
+
+async def newest_buffer():
+    return (await tmux("list-buffers", "-F", "#{buffer_name}"))[1].partition("\n")[0]
+
+
+async def copied(before):
+    """What Claude Code copied just now. It puts it in a new tmux buffer. Empty when nothing comes."""
+    for _ in range(16):
+        await asyncio.sleep(.05)
+        name = await newest_buffer()
+        if name and name != before:
+            return (await tmux("show-buffer", "-b", name))[1]
+    return ""
+
+
 async def terminal(ws):
     sid = ws.query_params.get("id", "")
     if not re.fullmatch(r"\$\d+", sid):
@@ -379,6 +410,12 @@ async def terminal(ws):
                     loop.add_reader(fd, readable)
             await ws.close(4000, "detached")
 
+    jobs = set()
+
+    async def tell_copied(before):
+        with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError):
+            await ws.send_text(json.dumps({"t": "copied", "text": await copied(before)}))
+
     async def handle(m):
         if m["t"] == "size":
             set_size(fd, m["cols"], m["rows"])
@@ -386,6 +423,15 @@ async def terminal(ws):
             await scroll(target, m["lines"], m.get("col", 0), m.get("row", 0))
         elif m["t"] == "click":
             await click(target, m["col"], m["row"])
+        elif m["t"] == "mouse":
+            before = await newest_buffer() if m.get("copy") else ""
+            await mouse(target, m["events"])
+            if m.get("copy"):
+                job = asyncio.create_task(tell_copied(before))
+                jobs.add(job)
+                job.add_done_callback(jobs.discard)
+        elif m["t"] == "clear":
+            await claude.clear(tmux, target)
 
     task = None
     try:

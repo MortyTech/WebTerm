@@ -91,7 +91,7 @@ class Tab {
     this.term = new Terminal({ theme: engineTheme(), scrollback: 0, allowProposedApi: true, macOptionIsMeta: false });
     this.term.open(this.el.querySelector(".engine"));
     this.term.attachCustomKeyEventHandler(e => this.onKey(e));
-    this.term.onData(d => this.sendBytes(new TextEncoder().encode(withCtrl(d))));
+    this.term.onData(d => this.typed(withCtrl(d)));
     this.term.onBinary(d => this.sendBytes(Uint8Array.from(d, c => c.charCodeAt(0))));
     this.term.onRender(() => this.schedule());
     this.term.onWriteParsed(() => this.schedule());
@@ -124,6 +124,7 @@ class Tab {
       if (typeof e.data !== "string") return this.term.write(new Uint8Array(e.data));
       const m = JSON.parse(e.data);
       if (m.t === "tmux") useTmuxWidths(this.term, this.tmux = m.version);
+      if (m.t === "copied") this.fieldCopied?.(m.text);
       if (m.t === "states") onStates(m.states);
       if (m.t === "usage") { usage = m.usage; drawUsage(); }
     };
@@ -202,6 +203,8 @@ class Tab {
     // Anything that also writes in the field is sent from there, see phoneTyping.
     if (touch && (e.keyCode === 229 || e.isComposing || e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey)) return false;
     if (e.type === "keydown") this.keyDone?.();
+    const main = (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey;
+    if (main && /^Key[ACX]$/.test(e.code) && this.fieldKey(e)) { e.preventDefault(); return false; }
     let seq = "";
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) seq = "\x1b\r";
     else if (/^Arrow(Left|Right)$/.test(e.key) && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -212,6 +215,108 @@ class Tab {
     e.preventDefault();
     if (e.type === "keydown") this.term.input(seq);
     return false;
+  }
+  // The message box of Claude Code. In it the mouse belongs to Claude Code, whose own selection can
+  // be deleted, not only copied. This finds the rows between the two lines around the cursor.
+  field() {
+    const buf = this.term.buffer.active, y = buf.cursorY, lines = this.texts || [];
+    if (!this.state || this.detached || this.term.modes.mouseTrackingMode !== "any") return null;
+    const edge = n => /─{10}/.test(lines[n]) ? lines[n].indexOf("───") : -1;      // also "─── ↑ 19 more ─────"
+    let top = y, end = y;
+    while (top >= 0 && edge(top) < 0) top--;
+    while (end < lines.length && edge(end) < 0) end++;
+    const left = edge(top);
+    if (top < 0 || top === y || end >= lines.length || edge(end) !== left) return null;
+    return { left, top: top + 1, end: end - 1 };
+  }
+  // Goes through the letters of the box: [row, column, cell].
+  *fieldCells() {
+    const f = this.field(), buf = this.term.buffer.active;
+    for (let y = f?.top; f && y <= f.end; y++) {
+      const line = buf.getLine(buf.viewportY + y);
+      for (let x = f.left + 2; line && x < this.term.cols; x++) if (line.getCell(x)?.getWidth()) yield [y, x, line.getCell(x)];
+    }
+  }
+  // The part that Claude Code shows as selected.
+  fieldText() {
+    const rows = [];
+    for (const [y, , c] of this.fieldCells()) if (!c.isBgDefault() && !c.isInverse()) rows[y] = (rows[y] || "") + (c.getChars() || " ");
+    return rows.filter(r => r !== undefined).join("\n").trimEnd();
+  }
+  mouse(events, copy) { this.send({ t: "mouse", events, copy: !!copy }); }
+  // Claude Code copies what it selects. The server tells what that was; without an answer, read it from the screen.
+  fieldCopy() {
+    return new Promise(done => {
+      const end = text => { clearTimeout(timer); this.fieldCopied = null; done(this.copyText = text || this.fieldText()); };
+      const timer = setTimeout(end, 1200);
+      this.fieldCopied = end;
+    });
+  }
+  fieldPoint(e, f) {
+    const g = this.grid.getBoundingClientRect(), row = Math.min(Math.max(Math.floor((e.clientY - g.top) / cell.h), f.top), f.end);
+    let col = Math.floor((e.clientX - g.left) / cell.w);
+    // Right-to-left letters are not drawn in their own columns: take the one under the mouse, or the nearest.
+    if (this.rows[row]?.lines?.length) {
+      const range = document.createRange();
+      let best = Infinity;
+      for (const m of this.rows[row].map) {
+        range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
+        const q = range.getBoundingClientRect(), far = Math.max(q.left - e.clientX, e.clientX - q.right, 0);
+        if (q.width && far < best) { best = far; col = m.x; }
+      }
+    }
+    return [Math.min(Math.max(col, f.left), this.term.cols - 1), row];
+  }
+  fieldDown(e) {
+    const f = this.field(), at = f && this.cellAt(e);
+    if (!at || at.row < f.top || at.row > f.end || at.col < f.left) return false;
+    this.unselect(); getSelection().removeAllRanges(); this.term.focus();
+    const from = this.fieldPoint(e, f);
+    this.marked = ""; this.fieldDrag = { f, last: from, clicks: e.detail, moved: false };
+    this.mouse([[0, ...from]]);
+    return true;
+  }
+  fieldMove(e, up) {
+    const d = this.fieldDrag, at = this.fieldPoint(e, d.f), events = [];
+    if (at.join() !== d.last.join()) { d.last = at; d.moved = d.waiting = true; }
+    const flush = () => { clearTimeout(d.timer); d.timer = 0; if (d.waiting) events.push([32, ...d.last]); d.waiting = false; };
+    if (!up) { d.timer ||= setTimeout(() => { flush(); if (events.length) this.mouse(events); }, 30); return; }
+    flush(); events.push([0, ...d.last, 1]);
+    this.fieldDrag = null;
+    const copy = d.moved || d.clicks > 1;
+    if (copy) { this.marked = "part"; writeClipboard(this.fieldCopy()); }
+    this.mouse(events, copy);
+  }
+  // Select all, copy and cut, as in any text field.
+  fieldKey(e) {
+    const all = e.code === "KeyA";
+    if (!all && !(this.marked && this.fieldText())) return false;
+    if (all) {
+      const cells = [...this.fieldCells()].filter(([, , c]) => c.getChars().trim());
+      if (!this.field()) return false;
+      if (e.type !== "keydown" || e.repeat || this.marked === "all" && this.fieldText()) return true;
+      if (!cells.length || cells.at(-1)[2].isDim()) return true;      // only the grey example
+      const f = this.field(), last = cells.at(-1);
+      this.unselect(); this.marked = "all"; this.fieldCopy();
+      this.mouse([[0, f.left + 2, f.top], [32, f.left + 3, f.top], [32, last[1], last[0]], [0, last[1], last[0], 1]], true);
+      return true;
+    }
+    if (e.type !== "keydown" || e.repeat) return true;
+    writeClipboard(Promise.resolve(this.copyText || this.fieldText()));
+    if (e.code === "KeyX") this.typed("\x7f");
+    return true;
+  }
+  // Typing replaces the selected text: Claude Code itself would write next to it.
+  typed(d) {
+    const bytes = new TextEncoder().encode(d);
+    if (!this.marked || /^\x1b\[[IO<?]/.test(d)) return this.sendBytes(bytes);
+    const all = this.marked === "all", lit = this.fieldText(), erase = d === "\x7f" || d === "\b" || d === "\x1b[3~";
+    this.marked = "";
+    if (lit && (erase || /^(\x1b\[200~|[^\x00-\x1f\x7f])/.test(d))) {
+      if (all) this.send({ t: "clear" }); else this.sendBytes(new Uint8Array([127]));
+      if (erase) return;
+    }
+    this.sendBytes(bytes);
   }
   onRtlLine() {
     const { cursorX: x, cursorY: y } = this.term.buffer.active;
@@ -1079,6 +1184,32 @@ function nativeEnds(tab) {
     if (inside.length) ends.push({ v, col: inside[0].x, seen: 0 }, { v, col: inside.at(-1).x + inside.at(-1).w, seen: 0 });
   });
   return ends.length ? [ends[0], ends.at(-1)] : null;
+}
+// In the message box of Claude Code the mouse goes to Claude Code. This runs before the selection below.
+let field = null;
+for (const type of ["mousedown", "mousemove", "mouseup"]) document.addEventListener(type, e => {
+  if (type === "mousedown") {
+    field = null;
+    if (touch || !active || e.button || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || !e.target.closest?.(".screen") || !active.fieldDown(e)) return;
+    field = active;
+  } else if (!field) return;
+  else if (type === "mouseup" && e.button === 0 || !(e.buttons & 1)) { field.fieldMove(e, true); field = null; }
+  else field.fieldMove(e);
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+// Safari and Firefox allow this only right after a click or a key: so start now, with a text that is still to come.
+async function writeClipboard(coming) {
+  try {
+    if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/plain": coming.then(t => new Blob([t], { type: "text/plain" })) })]);
+    else await navigator.clipboard.writeText(await coming);
+  } catch {
+    const text = await coming, put = e => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData("text/plain", text); };
+    document.addEventListener("copy", put, true);
+    const done = document.execCommand("copy");
+    document.removeEventListener("copy", put, true);
+    if (!done) return;
+  }
+  if (await coming) toast("Copied", true);
 }
 document.addEventListener("selectionchange", () => { if (active && !active.sel) active.paint(); });
 document.addEventListener("mousedown", e => {

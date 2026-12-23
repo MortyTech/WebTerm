@@ -28,6 +28,33 @@ def message_box(screen):
     return None
 
 
+def box_rows(screen):
+    """The rows between the last two lines of the screen, also of a long message whose start is not visible."""
+    lines = screen.splitlines()
+    edges = [i for i, line in enumerate(lines) if CODES.sub("", line).startswith("───")]
+    return [CODES.sub("", HINT.sub("", line)) for line in lines[edges[-2] + 1:edges[-1]]] if len(edges) > 1 else None
+
+
+async def clear(tmux, pane):
+    """Empty the message box, whose visible text is selected. Claude Code selects only what it shows,
+    so the rest of a long message goes line by line."""
+    async def rows():
+        return box_rows((await tmux("capture-pane", "-e", "-p", "-t", pane))[1])
+
+    await tmux("send-keys", "-t", pane, "BSpace")
+    before, same = None, 0
+    for _ in range(100):
+        await asyncio.sleep(.08)
+        now = await rows()
+        if now is None or not "".join(now).strip("❯ \xa0"):
+            return
+        same = same + 1 if now == before else 0
+        if same == 3:
+            return
+        before = now
+        await tmux("send-keys", "-t", pane, *["C-u"] * 20, *["C-k"] * 20)
+
+
 async def rename(tmux, sid, name):
     """True when done, False when this is not a good moment."""
     pane, command = sid + ":", "/rename " + " ".join(name.split())

@@ -11,6 +11,7 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 ## Made for Claude Code
 
 - **See what every session is doing**: each tab shows whether Claude is working, has finished or needs your answer
+- **A message box like any text field**: in Claude Code's box, select with the mouse to copy, delete or type over it. Cmd+A (Ctrl+A) takes all of it
 - **Your plan at a glance**: how much of the 5-hour and weekly limits is used, at the top, with the time until it resets
 - **Alerts with sound** when Claude finishes or asks something
 - **Conversations come back after a reboot**, together with their tabs, windows, panes and folders

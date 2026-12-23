@@ -514,6 +514,42 @@ finally:
         check("emoji take the same columns as in tmux", here == there, (here, there))
         shot(page, "../.work/emoji.png")
         page.evaluate("autoRtl = true")
+        # The message box of Claude Code: its own selection, which can be deleted and replaced.
+        fake = Path(__file__).with_name("fake_claude.py")
+        app.tmux("new-session", "-d", "-s", "box", "-x", "100", "-y", "20", f"exec bash -c \"exec -a claude {sys.executable} {fake}\"")
+        ctx = browser.new_context(viewport={"width": 1000, "height": 520})
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=app.origin)
+        inbox = ctx.new_page()
+        inbox.on("pageerror", lambda e: errors.append(str(e)))
+        enter(inbox, app)
+        inbox.click("#menu >> text=box")
+        for _ in range(40):
+            inbox.wait_for_timeout(200)
+            if inbox.evaluate("!!active?.field()"): break
+        main = "Meta" if inbox.evaluate("isMac") else "Control"
+        def box(): return inbox.evaluate("[...active.fieldCells()].map(([,, c]) => c.isDim() ? '' : c.getChars() || ' ').join('').trimEnd()")
+        def press(*keys):
+            for k in keys: inbox.keyboard.press(k); inbox.wait_for_timeout(350)
+        def pull(a, b):
+            g = inbox.evaluate("(() => { const g = active.grid.getBoundingClientRect(), f = active.field(); return [g.left + (f.left + 2.5) * cell.w, g.top + (f.top + .5) * cell.h, cell.w]; })()")
+            inbox.mouse.move(g[0] + a * g[2], g[1]); inbox.mouse.down()
+            inbox.mouse.move(g[0] + b * g[2], g[1], steps=4); inbox.mouse.up(); inbox.wait_for_timeout(500)
+        inbox.keyboard.type("hello brave world"); inbox.wait_for_timeout(300)
+        pull(6, 10)
+        got = [inbox.evaluate("active.fieldText()"), inbox.evaluate("navigator.clipboard.readText()")]
+        press("Backspace"); got.append(box())
+        check("the message box: a selection is copied and can be deleted", got == ["brave", "brave", "hello  world"], got)
+        pull(0, 4); inbox.keyboard.type("bye"); inbox.wait_for_timeout(300); got = [box()]
+        press(main + "+a"); got.append(inbox.evaluate("active.fieldText()")); inbox.keyboard.type("new"); inbox.wait_for_timeout(600); got.append(box())
+        press(main + "+a", main + "+x"); inbox.wait_for_timeout(300); got += [box(), inbox.evaluate("navigator.clipboard.readText()")]
+        press(main + "+a", "Backspace"); inbox.keyboard.type("ok"); inbox.wait_for_timeout(300); got.append(box())
+        check("the message box: typing replaces, select all and cut", got == ["bye  world", "bye  world", "new", "", "new", "ok"], got)
+        g = inbox.locator(".screen:not(.hide) .grid").bounding_box()
+        inbox.mouse.move(g["x"] + 5, g["y"] + 8); inbox.mouse.down(); inbox.mouse.move(g["x"] + 90, g["y"] + 8, steps=4); inbox.mouse.up(); inbox.wait_for_timeout(200)
+        got = [inbox.evaluate("!!active.sel?.done"), inbox.evaluate("active.marked")]
+        check("outside the message box, our own selection", got == [True, ""], got)
+        ctx.close()
+        app.tmux("kill-session", "-t", "=box")
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)
