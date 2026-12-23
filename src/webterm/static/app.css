@@ -87,10 +87,15 @@ html,body{overscroll-behavior:none}
   #keys button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
   .tab .num{display:none}
 }
+#alerts{display:flex;align-items:center;gap:8px}
+#alerts svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#alerts[aria-pressed=true] svg{fill:currentColor}
+#alerts span{display:none}
 @media (max-width:760px){
   #more{display:block}
   #tools{display:none;position:fixed;z-index:5;top:52px;right:8px;flex-direction:column;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px #0005}
   #tools.open{display:flex}
+  #alerts span{display:inline}
   #tools button{text-align:start;padding:10px 14px}
   #logout{margin-left:0}
   .tab .name{min-width:84px;max-width:180px}
@@ -107,3 +112,10 @@ html,body{overscroll-behavior:none}
 .grid{isolation:isolate}
 .bar{position:absolute;pointer-events:none;background:var(--select);mix-blend-mode:var(--select-blend)}
 .grid ::selection{background:transparent}
+#usage{display:flex;gap:12px;color:var(--dim);font-size:13px;white-space:nowrap}
+.meter{display:inline-block;padding-bottom:4px;background:linear-gradient(var(--meter,var(--accent)) 0 0) 0 100%/var(--used) 3px no-repeat,linear-gradient(var(--line) 0 0) 0 100%/100% 3px no-repeat}
+.meter b{color:var(--fg);font-weight:600}
+.meter.high{--meter:#ffb454}
+.meter.full{--meter:var(--error)}
+.meter.full b{color:var(--error)}
+#toast{white-space:pre-line}

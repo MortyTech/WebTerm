@@ -38,6 +38,8 @@ logins = {}      # sha256(token) -> expiry
 failures = {}    # ip -> [timestamps]
 sockets = set()
 states = {}      # session id -> busy | ask | idle
+usage = {}       # how much of the Claude plan is used: session and week
+USAGE_SECONDS = 120
 
 
 def digest(token):
@@ -233,6 +235,30 @@ async def watch_claude():
         await asyncio.gather(*[asyncio.wait_for(ws.send_text(text), 5) for ws in list(sockets)], return_exceptions=True)
 
 
+async def watch_usage():
+    """Tell the browsers how much of the Claude plan is used, while Claude Code runs in a session."""
+    asked, was_busy = float("-inf"), False
+    while True:
+        await asyncio.sleep(2)
+        busy = "busy" in states.values()
+        was_busy = was_busy or busy
+        # Also soon after an answer: that is when the numbers change.
+        wait = 30 if was_busy and not busy else USAGE_SECONDS
+        if not sockets or not states or time.monotonic() - asked < wait:
+            continue
+        asked, was_busy = time.monotonic(), busy
+        try:
+            now = await claude.usage()
+        except OSError:
+            continue
+        if not now or now == usage:      # a failed question keeps the last numbers
+            continue
+        usage.clear()
+        usage.update(now)
+        text = json.dumps({"t": "usage", "usage": usage})
+        await asyncio.gather(*[asyncio.wait_for(ws.send_text(text), 5) for ws in list(sockets)], return_exceptions=True)
+
+
 async def save_sessions():
     while True:
         await asyncio.sleep(60)
@@ -357,6 +383,7 @@ async def terminal(ws):
     task = None
     try:
         await ws.send_text(json.dumps({"t": "states", "states": states}))
+        await ws.send_text(json.dumps({"t": "usage", "usage": usage}))
         sockets.add(ws)
         loop.add_reader(fd, readable)
         task = asyncio.create_task(pump())
@@ -384,7 +411,7 @@ async def terminal(ws):
 def make_app(config):
     @contextlib.asynccontextmanager
     async def lifespan(app):
-        tasks = [asyncio.create_task(watch_claude()), asyncio.create_task(save_sessions())]
+        tasks = [asyncio.create_task(watch_claude()), asyncio.create_task(watch_usage()), asyncio.create_task(save_sessions())]
         yield
         for task in tasks:
             task.cancel()

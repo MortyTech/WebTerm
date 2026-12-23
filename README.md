@@ -11,6 +11,7 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 ## Made for Claude Code
 
 - **See what every session is doing**: each tab shows whether Claude is working, has finished or needs your answer
+- **Your plan at a glance**: how much of the current session and week is used, at the top, with the time until it resets
 - **Alerts with sound** when Claude finishes or asks something
 - **Conversations come back after a reboot**, together with their tabs, windows, panes and folders
 - **One name**: double-click a tab to rename it, and the Claude Code session in it gets the same name

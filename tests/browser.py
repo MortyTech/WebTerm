@@ -275,6 +275,23 @@ finally:
         page.wait_for_timeout(200)
         check("typing goes on after selecting", text(page).split("\n")[-3:] != [] and "$ x" in text(page), text(page)[-60:])
         page.keyboard.press("Backspace")
+        page.evaluate("tabs[1].state = undefined; usage = { session: { used: 9, resets: Date.now() / 1000 + 11400 }, week: { used: 72, resets: Date.now() / 1000 + 400000 } }; drawTabs()")
+        meter = [page.locator("#usage").is_hidden()]
+        page.evaluate("tabs[1].state = 'busy'; drawTabs()")
+        page.wait_for_timeout(200)
+        meter += [page.locator("#usage").inner_text().split(), page.locator(".meter.high").count(), "resets in 3h 10m" in page.locator("#usage").get_attribute("title"), "resets in 4d 15h" in page.locator("#usage").get_attribute("title")]
+        check("the usage of the plan, only for Claude Code", meter == [True, ["Session", "9%", "Week", "72%"], 1, True, True], meter)
+        shot(page, "../.work/usage.png")
+        bell = "getComputedStyle(document.querySelector('#alerts svg'))"
+        off = page.evaluate(f"[{bell}.fill, document.querySelector('#alerts').getAttribute('aria-pressed')]")
+        page.evaluate("document.querySelector('#alerts').setAttribute('aria-pressed', true)")
+        on = page.evaluate(f"[{bell}.fill === getComputedStyle(document.querySelector('#direction')).color, {bell}.fill]")
+        check("the bell is empty when off and full when on", off == ["none", "false"] and on[0], (off, on))
+        shot(page, "../.work/usage2.png")
+        page.evaluate("document.querySelector('#alerts').setAttribute('aria-pressed', false)")
+        page.click("#usage")
+        page.wait_for_timeout(200)
+        shot(page, "../.work/usage3.png")
         dots = page.evaluate("""() => { tabs[0].state = 'busy'; tabs[1].state = 'ask'; drawTabs(); const look = s => getComputedStyle(document.querySelector('.dot.' + s), s === 'busy' ? '::before' : null);
           const probe = document.createElement('i'); probe.style.color = palette(174); document.body.append(probe); const star = getComputedStyle(probe).color; probe.remove();
           return [[...look('busy').content].filter(c => /[·✢∗✶✻✽]/.test(c)).join(''), look('busy').color === star, look('busy').animationName, look('ask').backgroundColor]; }""")

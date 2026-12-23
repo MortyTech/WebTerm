@@ -216,3 +216,15 @@ def test_a_shell_gets_no_command(app):
     sid = json.loads(app.call("POST", "/api/sessions", {"action": "new", "name": "one"})[1])["id"]
     data = json.loads(app.call("POST", "/api/sessions", {"action": "rename", "id": sid, "name": "two"})[1])
     assert "claude" not in data and "/rename" not in app.tmux("capture-pane", "-p", "-t", sid)
+
+
+def test_usage(tmp_path):
+    import datetime
+    from webterm.claude import read_usage
+    utc = datetime.timezone.utc
+    now, at = datetime.datetime(2026, 12, 30, 20, 15, tzinfo=utc), lambda *a: int(datetime.datetime(*a, tzinfo=utc).timestamp())
+    text = ("You are currently using your subscription\n\nCurrent session: 9% used · 4h 54m of 5h · resets 11:30pm (UTC)\n"
+            "Current week (all models): 72.6% used · day 2 of 7 · resets Jan 4, 11am (UTC)\nCurrent week (Fable): 0% used · resets Jan 4, 11am (UTC)\n")
+    assert read_usage(text, now) == {"session": {"used": 9, "resets": at(2026, 12, 30, 23, 30)}, "week": {"used": 73, "resets": at(2027, 1, 4, 11)}}
+    assert read_usage("Current session: 0% used\n", now) == {"session": {"used": 0, "resets": None}}
+    assert read_usage("Total cost: $0.12", now) == {}

@@ -124,6 +124,7 @@ class Tab {
       if (typeof e.data !== "string") return this.term.write(new Uint8Array(e.data));
       const m = JSON.parse(e.data);
       if (m.t === "states") onStates(m.states);
+      if (m.t === "usage") { usage = m.usage; drawUsage(); }
     };
     ws.onclose = async e => {
       if (this.closed || ws !== this.ws) return;
@@ -650,6 +651,31 @@ function onStates(states) {
   }
   if (changed) drawTabs();
 }
+// How much of the Claude plan is used. Only on a tab with Claude Code in it.
+let usage = {};
+const LIMITS = [["session", "Session", "Current session"], ["week", "Week", "Current week"]];
+function resetsIn(at) {
+  const minutes = Math.round((at * 1000 - Date.now()) / 60000), d = Math.floor(minutes / 1440), h = Math.floor(minutes / 60) % 24;
+  if (!at || minutes <= 0) return "";
+  const when = new Date(at * 1000).toLocaleString([], { weekday: d ? "short" : undefined, hour: "2-digit", minute: "2-digit" });
+  return ` · resets in ${d ? `${d}d ${h}h` : h ? `${h}h ${minutes % 60}m` : `${minutes}m`} (${when})`;
+}
+const usageText = () => LIMITS.filter(([id]) => usage[id]).map(([id, , name]) => `${name}: ${usage[id].used}% used${resetsIn(usage[id].resets)}`).join("\n");
+function drawUsage() {
+  const b = $("usage"), shown = LIMITS.filter(([id]) => usage[id]);
+  b.hidden = !active?.state || !shown.length;
+  if (b.hidden) return;
+  b.replaceChildren(...shown.map(([id, label]) => {
+    const { used } = usage[id], m = document.createElement("span"), n = document.createElement("b");
+    m.className = "meter" + (used >= 90 ? " full" : used >= 70 ? " high" : "");
+    m.style.setProperty("--used", Math.min(used, 100) + "%");
+    n.textContent = used + "%"; m.append(label + " ", n);
+    return m;
+  }));
+  b.title = usageText(); b.setAttribute("aria-label", "Claude usage. " + usageText());
+}
+$("usage").onclick = () => { drawUsage(); toast(usageText()); active?.term.focus(); };
+$("usage").onpointerenter = drawUsage;       // the time left, as of now
 function notify(t, kind) {
   t.alert = kind;
   popup(t, kind);
@@ -773,6 +799,7 @@ function drawTabs() {
     d.append(name, x);
     return d;
   }));
+  drawUsage();
   const waiting = tabs.filter(t => t.alert).length;
   document.title = (waiting ? `(${waiting}) ` : "") + (active ? active.name + " · WebTerm" : "WebTerm");
 }
