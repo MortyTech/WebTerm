@@ -1174,6 +1174,10 @@ $("direction").onclick = () => {
 $("direction").setAttribute("aria-pressed", autoRtl);
 $("logout").onclick = async () => { await api("/api/logout", {}); location.reload(); };
 document.addEventListener("keydown", e => {
+  // Fn+Ctrl with an arrow, F, C or R moves windows on a Mac. Fn makes Home, End, PageUp and PageDown of the
+  // arrows, and macOS gets these keys only when the page does not take them.
+  if (isMac && e.ctrlKey && !e.metaKey && (/^(Home|End|PageUp|PageDown)$/.test(e.key) ||
+      e.getModifierState("Fn") && /^(Arrow.+|Key[FCR])$/.test(e.code))) return e.stopPropagation();
   // Ctrl+1 to Ctrl+9. The physical key is used, so it also works on a Persian keyboard.
   const digit = e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
   if (digit && !$("app").hidden) {
