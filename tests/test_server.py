@@ -254,7 +254,6 @@ def test_notes(app):
     status, data, _ = app.call("POST", "/api/notes", {"text": "from an old page", "base": first["version"]})
     assert status == 409 and json.loads(data)["text"].startswith("یادداشت")
     assert app.call("POST", "/api/notes", {"text": "", "base": second})[0] == 200
-    kept = [f for f in app.home.glob("notes-*.txt")]           # as it was before today's first change
-    assert len(kept) == 1 and "یادداشت" in kept[0].read_text() and kept[0].stat().st_mode & 0o777 == 0o600
+    assert [f.name for f in app.home.glob("notes*")] == ["notes.txt"] and (app.home / "notes.txt").stat().st_mode & 0o777 == 0o600
     assert app.call("POST", "/api/notes", {"text": 5, "base": second})[0] == 400
     assert app.call("POST", "/api/notes", {"text": "x" * 1100000, "base": ""})[0] == 413

@@ -1,10 +1,8 @@
 """The notes: one text file, the same on every device."""
 import hashlib
 import os
-import time
 
 NOTES_MAX = 1024 * 1024
-KEEP_DAYS = 14
 
 
 def version(text):
@@ -34,12 +32,6 @@ def save(path, text, base):
     old = read(path)
     if old["version"] != base and old["text"] != text:
         return None
-    # Before the first change of a day, keep the notes as they were.
-    daily = path.with_name(f"{path.stem}-{time.strftime('%Y-%m-%d')}{path.suffix}")
-    if old["text"].strip() and old["text"] != text and not daily.exists():
-        private_write(daily, old["text"])
-        for extra in sorted(path.parent.glob(f"{path.stem}-????-??-??{path.suffix}"))[:-KEEP_DAYS]:
-            extra.unlink(missing_ok=True)
     if old["text"] != text:
         private_write(path, text)
     return version(text)
