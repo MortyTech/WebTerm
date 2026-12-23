@@ -4,7 +4,7 @@
 
 **Claude Code in your browser, with real right-to-left text, from your laptop or your phone.**
 
-I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page or the laptop: Claude keeps working, and everything is there when you come back.
+I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page and Claude keeps working; on a server, you can close the laptop too. Everything is there when you come back.
 
 ![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
 
