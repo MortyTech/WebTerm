@@ -23,6 +23,10 @@ def text(page):
 
 def enter(page, app):
     page.goto(app.origin)
+    if page.viewport_size["width"] == 1100:
+        page.wait_for_timeout(400)
+        check("the login page has the logo and the name", page.inner_text("#login h1").strip() == "WebTerm" and page.evaluate("document.querySelector('#login img').naturalWidth") == 192)
+        shot(page, "../.work/login.png")
     page.fill("#password", PASSWORD)
     page.click("#login button")
     page.wait_for_selector("#menu .row")
