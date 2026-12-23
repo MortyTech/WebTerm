@@ -563,6 +563,20 @@ finally:
         shot(pinned, "../.work/pinned.png")
         pinned.reload(); pinned.wait_for_timeout(900); got += [names(), pinned.locator(".x.pin").count()]
         check("a pinned tab stands first, cannot be closed, and is remembered", got == [["server", "پروژه"], ["Pin", "Rename…"], ["پروژه", "server"], 2, ["پروژه", "server"], 1], got)
+        # Neither the pinned tab nor another one dragged over it may move it, not even for a moment.
+        shown = lambda: pinned.locator(".tab .name").all_inner_texts()
+        def pull_tab(a, b):
+            a, b = [pinned.locator(".tab").nth(n).bounding_box() for n in (a, b)]
+            pinned.mouse.move(a["x"] + 60, a["y"] + 18); pinned.mouse.down()
+            pinned.mouse.move(a["x"] + 75, a["y"] + 18, steps=3); pinned.mouse.move(b["x"] + 20 if b["x"] < a["x"] else b["x"] + b["width"] - 20, b["y"] + 18, steps=6)
+            pinned.wait_for_timeout(200); during = shown()
+            pinned.mouse.up(); pinned.wait_for_timeout(200)
+            return [during, shown()]
+        got = [pull_tab(0, 1), pull_tab(1, 0)]
+        menu("پروژه"); pinned.click("#colors >> text=Unpin")
+        got.append(pull_tab(1, 0)[1])
+        menu("پروژه"); pinned.click("#colors >> text=Pin"); pinned.wait_for_timeout(100)
+        check("a pinned tab does not move", got == [[["پروژه", "server"]] * 2] * 2 + [["server", "پروژه"]], got)
         pinned.once("dialog", lambda d: d.accept("renamed"))
         menu("پروژه"); pinned.click("#colors >> text=Rename"); pinned.wait_for_timeout(600); got = [names(), pinned.locator(".x.pin").count()]
         pinned.once("dialog", lambda d: d.accept("پروژه"))

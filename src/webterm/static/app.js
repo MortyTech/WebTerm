@@ -921,19 +921,19 @@ function drawTabs() {
     d.onauxclick = e => { if (e.button === 1) { e.preventDefault(); if (!pins[t.name]) t.close(); } };
     if (colors[t.name]) d.style.setProperty("--tab", colors[t.name]);
     d.oncontextmenu = e => { e.preventDefault(); pickColor(t, e.clientX, e.clientY + 8); };
-    d.draggable = true;
+    d.draggable = !pins[t.name];         // a pinned tab stays where it is, also when another one is dragged over it
     d.ondragstart = e => { dragged = t; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-webterm-tab", t.id); d.classList.add("drag"); };
     d.ondragover = e => {
       if (!dragged) return;
       e.preventDefault();
-      if (dragged === t) return;
+      if (dragged === t || pins[t.name]) return;
       const r = d.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
       const el = $("tabs").querySelector(".drag");
       tabs.splice(tabs.indexOf(dragged), 1);
       tabs.splice(tabs.indexOf(t) + after, 0, dragged);
       after ? d.after(el) : d.before(el);
     };
-    d.ondragend = () => { dragged = null; pinsFirst(); save(); drawTabs(); };
+    d.ondragend = () => { dragged = null; save(); drawTabs(); };
     const state = t.alert || (t.state === "ask" ? "ask" : t.state === "busy" ? "busy" : "");
     if (state) {
       const dot = document.createElement("span"), label = { busy: "Claude is working", done: "Claude has finished", ask: "Claude needs your answer" }[state];
