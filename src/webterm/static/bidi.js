@@ -5,7 +5,8 @@
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const RULE = /^[\u2500-\u259f|]$/;
 const SHELL = /^(?:[^\s@]+@[^\s]+[#$] |[$#]\s+)/;
-const MARKER = /^(?:[^\s@]+@[^\s]+[#$] |[❯>›●⏺⎿•✻✽✶✢·$#]\s+)/;
+// These stay on the left. The dot of an answer (●) belongs to its text and goes to the right with it.
+const MARKER = /^(?:[^\s@]+@[^\s]+[#$] |[❯>›⎿•✻✽✶✢·$#]\s+)/;
 
 function isRtl(text) {
   if (!RTL.test(text)) return false;
@@ -35,14 +36,15 @@ function leftToRight(cells, from, to) {
 }
 
 // cells: [{c: text, w: width, k: style key}] -> [{from, to, rtl}] (cell indexes)
-function splitRow(cells) {
+// blink: the row began with a dot a moment ago, which is only off for now. Its text must not move.
+function splitRow(cells, blink = false) {
   const out = [];
   const push = (from, to, rtl) => { if (to > from) rtl ? out.push({ from, to, rtl, line: true }) : out.push(...leftToRight(cells, from, to)); };
   if (!cells.some(x => RTL.test(x.c))) return [{ from: 0, to: cells.length, rtl: false }];
   let i = 0;
   while (i < cells.length) {
     let start = i;
-    while (i < cells.length && (cells[i].c === " " || RULE.test(cells[i].c))) i++;
+    while (!(blink && i === 0) && i < cells.length && (cells[i].c === " " || RULE.test(cells[i].c))) i++;
     push(start, i, false);
     if (i >= cells.length) break;
     // A piece ends at a border, or where a gap of 3+ blanks is followed by text.

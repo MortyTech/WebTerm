@@ -11,6 +11,8 @@ test("directions", () => {
   assert.deepEqual(rtl("plain English"), []);
   assert.deepEqual(rtl("tmux باز کردم"), ["tmux باز کردم"]);
   assert.deepEqual(rtl("❯ سلام"), ["سلام"]);
+  assert.deepEqual(rtl("● سلام"), ["● سلام"]);
+  assert.deepEqual(splitRow(cells("  سلام"), true), [{ from: 0, to: 6, rtl: true, line: true }]);
   assert.deepEqual(rtl("$ echo سلام دنیا"), ["سلام دنیا"]);
   assert.deepEqual(rtl("│ نام   │ status │ توضیح │"), ["نام", "توضیح"]);
   assert.equal(isRtl("a b c d e سلام"), false);

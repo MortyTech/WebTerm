@@ -532,7 +532,11 @@ class Tab {
       if (y === curY) key += "@" + curX;
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
-      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
+      // The dot of a running step blinks.
+      const rest = cells.slice(1).map(x => x.c).join(""), dot = /^[●⏺]$/.test(cells[0]?.c);
+      const blink = !dot && cells[0]?.c === " " && this.rows[y].dotted === rest;
+      this.rows[y].dotted = dot || blink ? rest : null;
+      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
     // Spaces always keep one width and finished words never move. A piece that is too wide first
@@ -551,9 +555,9 @@ class Tab {
     this.placeCursor(curX, curY);
     this.follow();
   }
-  drawRow(row, cells, curX, fresh) {
+  drawRow(row, cells, curX, fresh, blink) {
     row.textContent = ""; row.map = []; row.lines = [];
-    const pieces = autoRtl ? splitRow(cells) : leftToRight(cells, 0, cells.length);
+    const pieces = autoRtl ? splitRow(cells, blink) : leftToRight(cells, 0, cells.length);
     for (const p of pieces) {
       if (!p.rtl) { this.spans(row, cells, p.from, p.to, row, true); continue; }
       const box = document.createElement("b"), inner = document.createElement("i");

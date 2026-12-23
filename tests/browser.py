@@ -491,6 +491,21 @@ finally:
         page.set_viewport_size({"width": 412, "height": 839})
         page.wait_for_timeout(300)
         page.tap("#keys >> text=^C")
+        # The dot of an answer stands at the start of its line: on the right for Persian. When it blinks, the text stays.
+        page.evaluate("autoRtl = true")
+        answer = Path(folder) / "answer"
+        answer.write_text("● سلام، این جواب است.\n  این هم خط دوم همان جواب است.\n● An English answer.\n")
+        page.keyboard.type(f"clear; cat {answer}; sleep 2; printf '\\033[H '; sleep 2")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(1200)
+        where = "(y, c) => { const m = active.rows[y].map.find(m => m.node.data[m.at] === c), r = document.createRange(); r.setStart(m.node, m.at); r.setEnd(m.node, m.at + 1); const q = r.getBoundingClientRect(), g = active.grid.getBoundingClientRect(); return [q.left - g.left, g.right - q.right]; }"
+        spot = lambda y, c: page.evaluate(f"([y, c]) => ({where})(y, c)", [y, c])
+        dots, text = [spot(0, "●"), spot(2, "●")], spot(0, "س")
+        shot(page, "../.work/dot.png")
+        page.wait_for_timeout(1900)
+        got = [dots[0][1] < 25, dots[0][0] > text[0], dots[1][0] < 2, page.evaluate("active.rows[0].textContent.includes('●')"), abs(spot(0, "س")[0] - text[0]) < 1]
+        check("the dot of a Persian answer is on the right", got == [True, True, True, False, True], (got, dots, text))
+        page.wait_for_timeout(1800)
         # Every emoji must take as many columns here as in tmux: then the bar after it stands in the same place.
         signs = ["\u26a0\ufe0f", "\u26a0", "\u2764\ufe0f", "1\ufe0f\u20e3", "\u2705", "\U0001f44d\U0001f3fd", "\U0001f468\u200d\U0001f4bb", "\U0001f1ee\U0001f1f7", "\U0001f680", "\u0633\u0644\u0627\u0645", "e\u0301", "\u4e2d"]
         page.evaluate("autoRtl = false")
