@@ -39,7 +39,7 @@ failures = {}    # ip -> [timestamps]
 sockets = set()
 states = {}      # session id -> busy | ask | idle
 usage = {}       # how much of the Claude plan is used: session and week
-USAGE_SECONDS = 120
+USAGE_SECONDS = 60
 
 
 def digest(token):
