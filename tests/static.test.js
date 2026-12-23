@@ -75,3 +75,11 @@ test("a long wait does not collect everything, and the selection stays", () => {
   for (let i = 5; i < 9000; i += 5) t.update(at(i));
   assert.equal(t.offset, 8995); assert.ok(t.lines.size < 4100); assert.equal(t.lines.get(2).key, "line 2");
 });
+test("a growing input box does not move the selection", () => {
+  const before = ["● answer", "  more", "", "────", "❯", "────", "  auto mode", "", "", ""], after = ["● answer", "  more", "", "────", "❯ > answer", "  > more", "  ok", "────", "  auto mode", ""];
+  const t = new Track(before, () => null);
+  t.covers = v => v < 2; t.keep = t.covers; t.done = true;
+  t.update(after); assert.equal(t.offset, 0); assert.equal(t.lost, false);
+  t.update(["● answer", "  more", "", "────", "❯", "────", "  auto mode", "", "", ""]); assert.equal(t.offset, 0);
+  t.update(["  more", "", "● next", "  text", "", "────", "❯", "────", "  auto mode", ""]); assert.equal(t.offset, 1);
+});

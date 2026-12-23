@@ -11,6 +11,7 @@ class Track {
     Object.assign(this, { offset: 0, top: 0, bottom: texts.length - 1, known: false, lost: false, last: texts, read });
     this.lines = new Map(); this.index = new Map();     // line number → row, text → line numbers
     this.keep = () => false;                            // lines that must not be replaced
+    this.covers = () => false;                          // lines of the selection
     texts.forEach((_, y) => this.put(y));
   }
   forget(v) {
@@ -51,13 +52,23 @@ class Track {
         const from = v - this.offset;
         // Text that is still in its old place did not move here.
         if (!this.lost && (from === y || from >= 0 && from < count && texts[from] === old[from])) continue;
-        votes.set(v - y, (votes.get(v - y) || 0) + 1 / at.size);
+        votes.set(v - y, (votes.get(v - y) || 0) + (this.covers(v) ? 4 : 1) / at.size);
       }
     }
     const [offset, votesFor] = [...votes].reduce((a, b) => b[1] > a[1] ? b : a, [0, 0]);
-    if (votesFor >= (this.lost ? 1.9 : .9) && votesFor >= .3 * all) return this.shift(offset, old);
+    // Other parts of the screen can move too, such as a status line under a growing input box.
+    // What counts is the selected text: is it still in its place, or where the votes say?
+    let stayed = 0, went = 0;
+    if (!this.lost) for (let y = 0; y < count; y++) {
+      const here = y + this.offset, there = y + offset;
+      if (!rowKey(texts[y])) continue;
+      if (this.covers(here) && this.same(y, this.lines.get(here))) stayed++;
+      if (this.covers(there) && this.same(y, this.lines.get(there))) went++;
+    }
+    const stays = stayed > went || stayed && stayed === went && filled - moved > votesFor;
+    if (!stays && votesFor >= (this.lost ? 1.9 : .9) && votesFor >= .3 * all) return this.shift(offset, old);
     if (this.lost) return;
-    if (moved >= 3 && moved > .6 * filled) { this.lost = true; return; }     // another screen
+    if (!stayed && moved >= 3 && moved > .6 * filled) { this.lost = true; return; }     // another screen
     for (let y = this.top; y <= this.bottom; y++) {
       const line = this.lines.get(y + this.offset), same = this.same(y, line);
       if (line && this.keep(y + this.offset)) line.gone = !same;

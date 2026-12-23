@@ -506,7 +506,8 @@ class Tab {
   select(from, block) {
     const track = new Track(this.texts, (y, cut) => this.readRow(y, cut));
     this.sel = { track, block, from, to: from, done: false, text: "" };
-    track.keep = v => { const s = this.sel; return !!s?.done && v >= Math.min(s.from.v, s.to.v) && v <= Math.max(s.from.v, s.to.v); };
+    track.covers = v => { const s = this.sel; return !!s && v >= Math.min(s.from.v, s.to.v) && v <= Math.max(s.from.v, s.to.v); };
+    track.keep = v => !!this.sel?.done && track.covers(v);
     return this.sel;
   }
   unselect() {
