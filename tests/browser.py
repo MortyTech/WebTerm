@@ -280,7 +280,7 @@ finally:
         page.evaluate("tabs[1].state = 'busy'; drawTabs()")
         page.wait_for_timeout(200)
         meter += [page.locator("#usage").inner_text().split(), page.locator(".meter.high").count(), "resets in 3h 10m" in page.locator("#usage").get_attribute("title"), "resets in 4d 15h" in page.locator("#usage").get_attribute("title")]
-        check("the usage of the plan, only for Claude Code", meter == [True, ["Session", "9%", "Week", "72%"], 1, True, True], meter)
+        check("the usage of the plan, only for Claude Code", meter == [True, ["5h", "9%", "Week", "72%"], 1, True, True], meter)
         shot(page, "../.work/usage.png")
         bell = "getComputedStyle(document.querySelector('#alerts svg'))"
         off = page.evaluate(f"[{bell}.fill, document.querySelector('#alerts').getAttribute('aria-pressed')]")
@@ -297,7 +297,7 @@ finally:
           return [[...look('busy').content].filter(c => /[·✢∗✶✻✽]/.test(c)).join(''), look('busy').color === star, look('busy').animationName, look('ask').backgroundColor]; }""")
         check("a working tab has Claude's star", dots == ["·✢∗✶✻✽", True, "busy", "rgb(255, 180, 84)"], dots)
         seen = page.evaluate("""async () => { const seen = [], a = document.querySelector('.dot.busy').getAnimations({ subtree: true })[0]; a.pause();
-          for (let t = 0; t < 14; t++) { a.currentTime = (t + .5) * 2000 / 14 + 2000 + a.effect.getComputedTiming().delay; seen.push(Math.round(-new DOMMatrix(getComputedStyle(document.querySelector('.dot.busy'), '::before').transform).f / 14)); } a.play(); return seen.join(''); }""")
+          for (let t = 0; t < 14; t++) { a.currentTime = (t + .5) * 2000 / 14 + 2000 + a.effect.getComputedTiming().delay; seen.push(Math.round(-new DOMMatrix(getComputedStyle(document.querySelector('.dot.busy'), '::before').transform).f / 60)); } a.play(); return seen.join(''); }""")
         check("the star changes like Claude's", seen == "00012345554321", seen)
         shot(page, "../.work/dots.png")
         page.evaluate("setTheme('paper'); tabs[1].state = 'idle'; tabs[1].alert = 'done'; drawTabs()")

@@ -653,7 +653,7 @@ function onStates(states) {
 }
 // How much of the Claude plan is used. Only on a tab with Claude Code in it.
 let usage = {};
-const LIMITS = [["session", "Session", "Current session"], ["week", "Week", "Current week"]];
+const LIMITS = [["session", "5h", "5-hour limit"], ["week", "Week", "Weekly limit"]];
 function resetsIn(at) {
   const minutes = Math.round((at * 1000 - Date.now()) / 60000), d = Math.floor(minutes / 1440), h = Math.floor(minutes / 60) % 24;
   if (!at || minutes <= 0) return "";
