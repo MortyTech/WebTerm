@@ -125,7 +125,7 @@ html,body{overscroll-behavior:none}
 .meter.full b{color:var(--error)}
 #toast{white-space:pre-line}
 #notes{isolation:isolate;position:absolute;inset:0;z-index:3;overflow:auto;background:var(--bg)}
-#note-text{min-height:100%;padding:12px 16px 40px;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--fg);touch-action:auto}
+#note-text{min-height:100%;padding:12px 16px 40px;outline:none;white-space:pre-wrap;tab-size:4;overflow-wrap:anywhere;caret-color:var(--fg);touch-action:auto}
 #note-text div{text-align:start}
 #note-text.empty::before{content:"Write your notes here…";position:absolute;color:var(--dim);pointer-events:none}
 #note-status{position:fixed;right:14px;bottom:8px;margin:0;color:var(--dim);font-size:12px;pointer-events:none}

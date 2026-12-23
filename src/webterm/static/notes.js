@@ -175,7 +175,21 @@ class NoteEditor {
     this.caret(this.after(step.a, into));
     this.changed();
   }
+  // Tab puts a tab at the cursor, or before every selected line. Shift+Tab takes one away from the start.
+  tab(back) {
+    const s = this.selection();
+    if (!s) return;
+    const { a, b } = s;
+    if (!back && a.line === b.line) return this.replace("\t", s);
+    const last = b.line > a.line && !b.col ? b.line - 1 : b.line;      // the selection ends before this line
+    const old = this.lines.slice(a.line, last + 1), fresh = old.map(t => back ? t.replace(/^(\t| {1,4})/, "") : t && "\t" + t);
+    if (fresh.join("\n") === old.join("\n")) return;
+    this.replace(fresh.join("\n"), { a: { line: a.line, col: 0 }, b: { line: last, col: old.at(-1).length } });
+    const moved = p => p.line > last ? p : { line: p.line, col: p.col && Math.max(0, p.col + fresh[p.line - a.line].length - old[p.line - a.line].length) };
+    getSelection().setBaseAndExtent(...this.point(moved(a)), ...this.point(moved(b)));
+  }
   key(e) {
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) { e.preventDefault(); return this.tab(e.shiftKey); }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.code === "KeyZ" || e.code === "KeyY" && !e.metaKey) { e.preventDefault(); this.undo(e.code === "KeyZ" && !e.shiftKey); }
   }

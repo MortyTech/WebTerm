@@ -34,6 +34,14 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
     else: K(main+"+c"); K("ArrowRight"); K(main+"+v")
     g.wait_for_timeout(200); ok("copy and paste",T()==want+want==dom() ,T()); K(main+"+z")
     g.mouse.dblclick(38,75); g.wait_for_timeout(100); K("Delete"); ok("double click and Delete",T().split("\n")[0]=="",T()); K(main+"+z")
+    K(main+"+a"); K("Tab"); g.keyboard.type("x"); K("Tab"); g.keyboard.type("y"); got = [T()]          # all lines were selected
+    K(main+"+a"); g.evaluate("notes.editor.replace('یک\\n\\nتو two')"); K(main+"+a"); K("Tab"); got.append(T()); K("Tab"); got.append(T()); K("Shift+Tab"); got.append(T()); K(main+"+z"); got.append(T()); K(main+"+a"); K("Shift+Tab", "Shift+Tab", "Shift+Tab"); got.append(T())
+    g.evaluate("notes.editor.caret({ line: 2, col: 99 })"); K("Tab"); g.keyboard.type("z"); got.append(T()); same = T() == dom() and g.evaluate("document.activeElement.id") == "note-text"
+    ok("Tab", got[1:] == ["\tیک\n\n\tتو two", "\t\tیک\n\n\t\tتو two", "\tیک\n\n\tتو two", "\t\tیک\n\n\t\tتو two", "یک\n\nتو two", "یک\n\nتو two\tz"] and same, got)
+    K(main+"+a"); K("Backspace"); K("Tab"); g.evaluate("notes.editor.replace('سلام')"); g.wait_for_timeout(100)
+    gap = g.evaluate("(() => { const d = notes.editor.el.firstChild, r = document.createRange(); r.setStart(...notes.editor.point({ line: 0, col: 1 })); r.setEnd(d, d.childNodes.length); return (d.getBoundingClientRect().right - r.getBoundingClientRect().right) / cell.w; })()")
+    ok("a tab moves Persian text away from the right", 3 < gap < 5, gap)
+    K(main+"+a"); g.evaluate("t => notes.editor.replace(t)", want)
     # The highlight: whole lines of equal height, that touch and do not lie over each other.
     long = "ساخت پروژه network peer\nساخت VPNaaS\n\nدر دنیای واقعی virtualIP یه آپشن هست " + "که با keepalived اجراش می‌کنن " * 9 + "\nplain English"
     K(main+"+a"); g.evaluate("t => notes.editor.replace(t)", long); K(main+"+a"); g.wait_for_timeout(200)
@@ -42,7 +50,7 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
                rows: Math.round((e.el.lastChild.getBoundingClientRect().bottom - t) / h) }; }""")
     ok("the highlight fills whole lines", [b[:2] for b in bars["bars"]] == [[n, 1] for n in range(bars["rows"])] and bars["rows"] >= 6, bars)
     K("ArrowRight"); g.wait_for_timeout(150); ok("no highlight without a selection", g.locator("#notes .bar").count() == 0)
-    K(main+"+z"); K(main+"+z") if T() != want else None; ok("undo after the highlight", T() == want, T())
+    K(main+"+z"); ok("undo after the highlight", T() == want, T())
     K("Escape"); g.wait_for_timeout(200); g.keyboard.type("echo hi"); g.wait_for_timeout(400); ok("Esc goes back to the terminal",g.is_hidden("#notes") and "echo hi" in app.tmux("capture-pane","-p","-t","=server:") and "echo hi" not in T(),T())
     g.click("#note"); g.wait_for_timeout(200); g.click("#direction"); g.keyboard.type("Z"); g.wait_for_timeout(900); ok("a button keeps typing in the notes","Z" in T() and "Z" not in app.tmux("capture-pane","-p","-t","=server:")); g.click("#direction"); K("Backspace"); g.wait_for_timeout(900)
     h0=g.evaluate("getComputedStyle(document.querySelector('#note-text')).fontSize"); g.click("#bigger"); ok("size follows",g.evaluate("getComputedStyle(document.querySelector('#note-text')).fontSize")!=h0)
