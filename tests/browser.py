@@ -292,12 +292,12 @@ finally:
         page.click("#usage")
         page.wait_for_timeout(200)
         shot(page, "../.work/usage3.png")
-        dots = page.evaluate("""() => { tabs[0].state = 'busy'; tabs[1].state = 'ask'; drawTabs(); const look = s => getComputedStyle(document.querySelector('.dot.' + s), s === 'busy' ? '::before' : null);
+        dots = page.evaluate("""() => { tabs[0].state = 'busy'; tabs[1].state = 'ask'; drawTabs(); const look = s => getComputedStyle(document.querySelector('.dot.' + s));
           const probe = document.createElement('i'); probe.style.color = palette(174); document.body.append(probe); const star = getComputedStyle(probe).color; probe.remove();
-          return [[...look('busy').content].filter(c => /[·✢∗✶✻✽]/.test(c)).join(''), look('busy').color === star, look('busy').animationName, look('ask').backgroundColor]; }""")
-        check("a working tab has Claude's star", dots == ["·✢∗✶✻✽", True, "busy", "rgb(255, 180, 84)"], dots)
-        seen = page.evaluate("""async () => { const seen = [], a = document.querySelector('.dot.busy').getAnimations({ subtree: true })[0]; a.pause();
-          for (let t = 0; t < 14; t++) { a.currentTime = (t + .5) * 2000 / 14 + 2000 + a.effect.getComputedTiming().delay; seen.push(Math.round(-new DOMMatrix(getComputedStyle(document.querySelector('.dot.busy'), '::before').transform).f / 60)); } a.play(); return seen.join(''); }""")
+          return [look('busy').backgroundColor === star, look('busy').animationName, look('ask').backgroundColor]; }""")
+        check("a working tab has Claude's star", dots == [True, "busy", "rgb(255, 180, 84)"], dots)
+        seen = page.evaluate("""async () => { const seen = [], d = document.querySelector('.dot.busy'), a = d.getAnimations()[0]; a.pause();
+          for (let t = 0; t < 14; t++) { a.currentTime = (t + .5) * 2000 / 14 + 2000 + a.effect.getComputedTiming().delay; seen.push(-parseFloat(getComputedStyle(d).maskPosition) / 16); } a.play(); return seen.join(''); }""")
         check("the star changes like Claude's", seen == "00012345554321", seen)
         shot(page, "../.work/dots.png")
         page.evaluate("setTheme('paper'); tabs[1].state = 'idle'; tabs[1].alert = 'done'; drawTabs()")

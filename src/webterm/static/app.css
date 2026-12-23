@@ -29,7 +29,6 @@ header button[aria-pressed=true]{color:var(--accent)}
 .tab .x{width:28px;height:28px;margin-right:5px;padding:0;font-size:17px;line-height:1}
 .tab .x:hover{background:#7a3434;color:#fff}
 #add{width:38px;height:38px;padding:0;font-size:20px;flex:none}
-#logout{margin-left:16px}
 .tab.off .name{text-decoration:line-through}
 #menu{position:fixed;inset:52px auto auto 8px;margin:0;width:min(340px,calc(100vw - 16px));max-height:70vh;overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px}
 #menu .row{display:flex}
@@ -52,12 +51,11 @@ header button[aria-pressed=true]{color:var(--accent)}
 #probe{position:absolute;visibility:hidden;white-space:pre}
 .tab{border-bottom:3px solid var(--tab,transparent)}
 .tab .dot{width:9px;height:9px;border-radius:50%;margin-left:12px;margin-right:-14px;flex:none}
-/* Claude Code's own working star: the same shapes, color and rhythm, as a strip that moves in steps.
-   They stand far apart, so that no font shows the edge of the next one. */
-.tab .dot.busy{width:15px;height:20px;margin-left:9px;margin-right:-17px;border-radius:0;overflow:hidden;color:var(--busy);font:700 17px/60px Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;text-align:center}
-.dot.busy::before{content:"\b7\a\2722\a\2217\a\2736\a\273b\a\273d";display:block;margin-top:-20px;white-space:pre;animation:busy 2s step-end var(--at,0s) infinite}
-@keyframes busy{0.00%{transform:translateY(0px)}21.43%{transform:translateY(-60px)}28.57%{transform:translateY(-120px)}35.71%{transform:translateY(-180px)}42.86%{transform:translateY(-240px)}50.00%{transform:translateY(-300px)}71.43%{transform:translateY(-240px)}78.57%{transform:translateY(-180px)}85.71%{transform:translateY(-120px)}92.86%{transform:translateY(-60px)}100.00%{transform:translateY(0px)}}
-@media (prefers-reduced-motion:reduce){.dot.busy::before{animation:none;transform:translateY(-240px)}}
+/* Claude Code's own working star: the same color and rhythm. The shapes are drawn around one
+   middle point; letters of a font would each stand a little higher or lower. */
+.tab .dot.busy{width:16px;height:16px;margin-left:8px;margin-right:-17px;border-radius:0;background:var(--busy);-webkit-mask:url(star.svg) 0 0/96px 16px no-repeat;mask:url(star.svg) 0 0/96px 16px no-repeat;animation:busy 2s step-end var(--at,0s) infinite}
+@keyframes busy{0.00%{mask-position:0px 0;-webkit-mask-position:0px 0}21.43%{mask-position:-16px 0;-webkit-mask-position:-16px 0}28.57%{mask-position:-32px 0;-webkit-mask-position:-32px 0}35.71%{mask-position:-48px 0;-webkit-mask-position:-48px 0}42.86%{mask-position:-64px 0;-webkit-mask-position:-64px 0}50.00%{mask-position:-80px 0;-webkit-mask-position:-80px 0}71.43%{mask-position:-64px 0;-webkit-mask-position:-64px 0}78.57%{mask-position:-48px 0;-webkit-mask-position:-48px 0}85.71%{mask-position:-32px 0;-webkit-mask-position:-32px 0}92.86%{mask-position:-16px 0;-webkit-mask-position:-16px 0}100.00%{mask-position:0px 0;-webkit-mask-position:0px 0}}
+@media (prefers-reduced-motion:reduce){.tab .dot.busy{animation:none;-webkit-mask-position:-64px 0;mask-position:-64px 0}}
 .dot.done{background:var(--accent)}
 .dot.ask{background:#ffb454}
 .tab.drag{opacity:.5}
@@ -77,7 +75,8 @@ header button[aria-pressed=true]{color:var(--accent)}
 .swatch i{width:5px;height:12px;border-radius:1px}
 .tab .num{margin-left:12px;margin-right:-18px;font-size:13px;color:var(--dim);cursor:pointer}
 .tab .dot+.num{margin-left:14px}
-#tools{display:flex;align-items:center;gap:4px;flex:none}
+#tools{display:flex;align-items:center;flex:none}
+#tools button{padding:5px 6px}
 #more{display:none;font-size:20px;line-height:1}
 #keys{display:none}
 .screen{touch-action:none}
@@ -98,7 +97,6 @@ html,body{overscroll-behavior:none}
   #tools.open{display:flex}
   #alerts span{display:inline}
   #tools button{text-align:start;padding:10px 14px}
-  #logout{margin-left:0}
   .tab .name{min-width:84px;max-width:180px}
 }
 @media (pointer:coarse){.engine textarea{font-size:16px!important}}   /* smaller makes iPhones zoom in */
