@@ -168,6 +168,14 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.mouse.click(left + 300, y)
         page.keyboard.up("Alt")
         check("Alt+click selects nothing", page.locator(".bar").count() == 0)
+        # The wheel: slow notches, a slow and a normal swipe, a large step, sideways.
+        turns = lambda deltas, gap, x=0: page.evaluate("""async ([deltas, gap, x]) => {
+          const old = active.send; let lines = 0;
+          active.send = m => { if (m.t === 'scroll') lines += m.lines; return true; };
+          for (const d of deltas) { active.el.dispatchEvent(new WheelEvent('wheel', { deltaY: d, deltaX: x, bubbles: true, cancelable: true })); await new Promise(f => setTimeout(f, gap)); }
+          await new Promise(f => setTimeout(f, 200)); active.send = old; return lines; }""", [deltas, gap, x])
+        speeds = [turns([4] * 5, 180), turns([-1] * 3, 180), turns([3] * 20, 16), turns([12] * 20, 16), turns([100], 0), turns([1] * 5, 16, 9)]
+        check("slow scrolling moves too", speeds[:2] == [-5, 3] and -8 <= speeds[2] <= -5 and -26 <= speeds[3] <= -20 and speeds[4] in (-6, -7) and speeds[5] == 0, speeds)
         # Selections stay on their text while it scrolls: tmux history, then a program that scrolls itself.
         fake = Path(folder) / "fake.py"
         fake.write_text("""import os, re, sys, termios, tty

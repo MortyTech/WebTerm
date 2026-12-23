@@ -274,7 +274,17 @@ class Tab {
   onWheel(e) {
     if (e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    this.scrollBy(-(e.deltaMode ? e.deltaY * cell.h : e.deltaY), e);
+    const moved = e.deltaMode ? e.deltaY * cell.h : e.deltaY, size = Math.abs(moved), now = performance.now();
+    if (size <= Math.abs(e.deltaX)) return;        // sideways
+    // Slow turns send only a few pixels: count them double, and let every new move
+    // go at least one line. Large steps are fast enough already.
+    let pixels = -Math.sign(moved) * (size + Math.min(size, 40));
+    if (now - (this.wheelAt || 0) > 120 || pixels * this.wheel < 0) {
+      this.wheel = 0;
+      pixels = Math.sign(pixels) * Math.max(Math.abs(pixels), cell.h);
+    }
+    this.wheelAt = now;
+    this.scrollBy(pixels, e);
   }
   // pixels > 0 goes back in the output
   scrollBy(pixels, at) {
@@ -294,10 +304,12 @@ class Tab {
         this.stepAt = performance.now(); this.stepLines = Math.abs(lines);
       }
       this.wheel -= lines * cell.h;
-      if (lines) this.send({ t: "scroll", lines, col, row });
+      if (lines) { this.sentAt = performance.now(); this.send({ t: "scroll", lines, col, row }); }
       if (this.sel && Math.abs(this.wheel) >= cell.h) this.wheelTimer = setTimeout(step, 15);
     };
-    this.wheelTimer = setTimeout(step, 40);
+    // The first line goes at once, the rest is collected.
+    const wait = Math.max(0, 40 - (performance.now() - (this.sentAt || 0)));
+    this.wheelTimer = setTimeout(step, wait);
   }
   onTouch(e) {
     const t = e.touches[0] || e.changedTouches[0], now = performance.now();
