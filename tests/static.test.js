@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { Track } = require(S + "track.js");
 const cells = s => [...s].map(c => ({ c, w: 1 }));
@@ -16,6 +16,19 @@ test("directions", () => {
   assert.deepEqual(rtl("$ echo سلام دنیا"), ["سلام دنیا"]);
   assert.deepEqual(rtl("│ نام   │ status │ توضیح │"), ["نام", "توضیح"]);
   assert.equal(isRtl("a b c d e سلام"), false);
+});
+test("signs stay with their English word", () => {
+  const marked = s => { const m = ltrMarks([...s]); return [...s, ""].map((c, i) => (m.has(i) ? "|" : "") + c).join(""); };
+  for (const [text, good] of Object.entries({
+    "مثل `--output` که میشه -o یا": "مثل `|--output` که میشه |-o یا",
+    "مثل --column NAME یا -c مثل": "مثل |--column NAME یا |-c مثل",
+    "با --name <NAME> بزن": "با |--name <NAME>| بزن",
+    "دستور /restart و ~/a/ و .env رو": "دستور |/restart و |~/a/| و |.env رو",
+    "تابع run() و C++ و ./x.sh": "تابع run()| و C++| و |./x.sh",
+    "برنامه tmux. بعد (vim) و - یک": "برنامه tmux. بعد (vim) و - یک",
+    "صبر کن...ok و دما -5 شد": "صبر کن...ok و دما |-5 شد",
+    "آخرش --long": "آخرش |--long", "مسیر src/": "مسیر src/|",
+  })) assert.equal(marked(text), good);
 });
 test("every column belongs to exactly one piece", () => {
   for (const s of ["", "سلام", "a سلام b", "│ نام │ x   سلام دنیا   y", "root@host:~# ls پوشه"]) {

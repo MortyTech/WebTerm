@@ -579,15 +579,18 @@ class Tab {
   }
   // Off the grid, a span ends after each space, so that every space can have its own width.
   spans(parent, cells, from, to, row, grid) {
-    const words = [];
+    const words = [], marks = grid ? new Set() : ltrMarks(cells.slice(from, to).map(x => x.c));
     for (let i = from; i < to;) {
       const start = i, css = cells[i].css;
       // On the grid, wide and unusual characters get their exact cell width.
       const odd = grid && (cells[i].w > 1 || unusual(cells[i].c));
       const node = document.createTextNode("");
       let text = "";
-      do { row.map.push({ x: cells[i].x, w: cells[i].w, node, at: text.length, len: cells[i].c.length }); text += cells[i++].c; }
-      while (!odd && i < to && cells[i].css === css && (grid || cells[i - 1].c !== " ") && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
+      do {
+        if (marks.has(i - from)) text += "\u200e";
+        row.map.push({ x: cells[i].x, w: cells[i].w, node, at: text.length, len: cells[i].c.length }); text += cells[i++].c;
+        if (i === to && marks.has(i - from)) text += "\u200e";
+      } while (!odd && i < to && cells[i].css === css && (grid || cells[i - 1].c !== " ") && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
       node.data = text;
       const s = document.createElement("span");
       if (css) s.style.cssText = css;
@@ -1194,7 +1197,7 @@ document.addEventListener("copy", e => {   // drop the blanks that pad every ter
   e.preventDefault();
   e.clipboardData.setData("text/plain", selectedText());
 });
-const selectedText = () => (active?.sel ? active.sel.text : getSelection().toString()).replace(/[ \t]+$/gm, "");
+const selectedText = () => (active?.sel ? active.sel.text : getSelection().toString()).replace(/\u200e/g, "").replace(/[ \t]+$/gm, "");
 // Like iTerm: selecting text in the terminal also copies it.
 let copied = "";
 async function copySelection() {

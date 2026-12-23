@@ -506,6 +506,17 @@ finally:
         got = [dots[0][1] < 25, dots[0][0] > text[0], dots[1][0] < 2, page.evaluate("active.rows[0].textContent.includes('●')"), abs(spot(0, "س")[0] - text[0]) < 1]
         check("the dot of a Persian answer is on the right", got == [True, True, True, False, True], (got, dots, text))
         page.wait_for_timeout(1800)
+        # Switches and paths in a Persian sentence keep their dashes and slashes on the left.
+        line = "مثل `--output` که میشه -o یا --column NAME و /restart بزن"
+        (Path(folder) / "switch").write_text(line + "\n")
+        page.set_viewport_size({"width": 900, "height": 700}); page.wait_for_timeout(500)
+        page.keyboard.type(f"clear; cat {folder}/switch"); page.keyboard.press("Enter"); page.wait_for_timeout(900)
+        order = page.evaluate("""() => { const r = document.createRange(), seen = [];
+          for (const m of active.rows[0].map) { r.setStart(m.node, m.at); r.setEnd(m.node, m.at + m.len); seen.push([r.getBoundingClientRect().left, m.node.data.substr(m.at, m.len)]); }
+          return seen.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(''); }""")
+        shot(page, "../.work/switch.png")
+        kept = page.evaluate("active.rows[0].map.map(m => m.node.data.substr(m.at, m.len)).join('').trimEnd()")
+        check("switches in a Persian line", all(w in order for w in ("`--output`", " -o ", " --column NAME ", " /restart ")) and kept == line, order)
         # Every emoji must take as many columns here as in tmux: then the bar after it stands in the same place.
         signs = ["\u26a0\ufe0f", "\u26a0", "\u2764\ufe0f", "1\ufe0f\u20e3", "\u2705", "\U0001f44d\U0001f3fd", "\U0001f468\u200d\U0001f4bb", "\U0001f1ee\U0001f1f7", "\U0001f680", "\u0633\u0644\u0627\u0645", "e\u0301", "\u4e2d"]
         page.evaluate("autoRtl = false")

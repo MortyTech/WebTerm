@@ -17,6 +17,42 @@ function isRtl(text) {
   return (first && RTL.test(first[0])) || rtl * 3 >= ltr;
 }
 
+// Dashes, slashes and dots have no direction of their own. In a Persian sentence the browser would put
+// those at the edge of an English part on the wrong side: --output looks like output--. This gives the
+// places (indexes of texts) that need an invisible left-to-right mark, so that they stay with their word.
+const CLOSE = { ")": "(", "]": "[", "}": "{", ">": "<" };
+function ltrMarks(texts) {
+  const marks = new Set();
+  for (let i = 0; i < texts.length;) {
+    if (RTL.test(texts[i])) { i++; continue; }
+    let end = i;
+    while (end < texts.length && !RTL.test(texts[end])) end++;
+    let first = i, last = end - 1;
+    const word = c => /^[A-Za-z0-9_]/.test(c);
+    while (first < end && !word(texts[first])) first++;
+    while (last > first && !word(texts[last])) last--;
+    if (first < end) {
+      let a = first, b = last;
+      while (a > i && /^[-./~$@#\\+&=]$/.test(texts[a - 1])) a--;
+      // A full stop or dots that end the Persian text before are not a part of the word.
+      if (a === i && i > 0 || texts[a + 1] === "." && texts[a + 2] !== "/") while (a < first && texts[a] === ".") a++;
+      const open = [];
+      for (let n = a; n <= b; n++) if ("([{<".includes(texts[n])) open.push(texts[n]); else if (CLOSE[texts[n]] === open.at(-1)) open.pop();
+      for (let n = b + 1; n < end; n++) {
+        const c = texts[n];
+        if (c === "(" && texts[n + 1] === ")") { b = ++n; continue; }
+        if (CLOSE[c] && open.at(-1) === CLOSE[c]) { open.pop(); b = n; continue; }
+        if (!/^[-/~\\+*=]$/.test(c)) break;
+        b = n;
+      }
+      if (a < first) marks.add(a);
+      if (b > last) marks.add(b + 1);
+    }
+    i = end;
+  }
+  return marks;
+}
+
 // Persian words inside a left-to-right piece: each run is one box, so its
 // letters stay joined and the text after it keeps its column.
 function leftToRight(cells, from, to) {
@@ -71,4 +107,4 @@ function splitRow(cells, blink = false) {
   }
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight };
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks };
