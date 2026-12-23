@@ -275,7 +275,18 @@ finally:
         page.wait_for_timeout(200)
         check("typing goes on after selecting", text(page).split("\n")[-3:] != [] and "$ x" in text(page), text(page)[-60:])
         page.keyboard.press("Backspace")
-        page.evaluate("setTheme('paper')")
+        dots = page.evaluate("""() => { tabs[0].state = 'busy'; tabs[1].state = 'ask'; drawTabs(); const look = s => getComputedStyle(document.querySelector('.dot.' + s), s === 'busy' ? '::before' : null);
+          const probe = document.createElement('i'); probe.style.color = palette(174); document.body.append(probe); const star = getComputedStyle(probe).color; probe.remove();
+          return [[...look('busy').content].filter(c => /[·✢∗✶✻✽]/.test(c)).join(''), look('busy').color === star, look('busy').animationName, look('ask').backgroundColor]; }""")
+        check("a working tab has Claude's star", dots == ["·✢∗✶✻✽", True, "busy", "rgb(255, 180, 84)"], dots)
+        seen = page.evaluate("""async () => { const seen = [], a = document.querySelector('.dot.busy').getAnimations({ subtree: true })[0]; a.pause();
+          for (let t = 0; t < 14; t++) { a.currentTime = (t + .5) * 2000 / 14 + 2000 + a.effect.getComputedTiming().delay; seen.push(Math.round(-new DOMMatrix(getComputedStyle(document.querySelector('.dot.busy'), '::before').transform).f / 14)); } a.play(); return seen.join(''); }""")
+        check("the star changes like Claude's", seen == "00012345554321", seen)
+        shot(page, "../.work/dots.png")
+        page.evaluate("setTheme('paper'); tabs[1].state = 'idle'; tabs[1].alert = 'done'; drawTabs()")
+        page.wait_for_timeout(900)
+        shot(page, "../.work/dots2.png")
+        page.evaluate("tabs.forEach(t => { t.state = undefined; t.alert = null; }); drawTabs()")
         page.wait_for_timeout(200)
         shot(page, "light.png")
         page.evaluate("setTheme('midnight')")

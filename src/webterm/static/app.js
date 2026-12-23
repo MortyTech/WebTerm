@@ -47,6 +47,7 @@ function setTheme(id) {
   theme = THEMES.find(t => t.id === id) || THEMES[0];
   const root = document.documentElement, page = pageColors(theme);
   for (const [k, v] of Object.entries(page)) root.style.setProperty(k, v);
+  root.style.setProperty("--busy", readable(palette(174), page["--tab-on"], 3));       // the color of Claude Code's own star
   root.style.setProperty("--select", theme.light ? "#b3d7ff" : "#38577e");
   root.style.setProperty("--select-blend", theme.light ? "darken" : "lighten");     // the text keeps its color
   root.style.colorScheme = theme.light ? "light" : "dark";
@@ -761,7 +762,7 @@ function drawTabs() {
     const state = t.alert || (t.state === "ask" ? "ask" : t.state === "busy" ? "busy" : "");
     if (state) {
       const dot = document.createElement("span"), label = { busy: "Claude is working", done: "Claude has finished", ask: "Claude needs your answer" }[state];
-      dot.className = "dot " + state; dot.title = label; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", label);
+      dot.className = "dot " + state; dot.style.setProperty("--at", -(performance.now() % 2000) + "ms"); dot.title = label; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", label);
       d.append(dot);
     }
     if (i < 9) {

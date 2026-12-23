@@ -52,7 +52,11 @@ header button[aria-pressed=true]{color:var(--accent)}
 #probe{position:absolute;visibility:hidden;white-space:pre}
 .tab{border-bottom:3px solid var(--tab,transparent)}
 .tab .dot{width:9px;height:9px;border-radius:50%;margin-left:12px;margin-right:-14px;flex:none}
-.dot.busy{border:2px solid var(--dim)}
+/* Claude Code's own working star: the same shapes, color and rhythm, as a strip that moves in steps. */
+.tab .dot.busy{width:15px;height:14px;margin-left:9px;margin-right:-17px;border-radius:0;overflow:hidden;color:var(--busy);font:700 17px/14px Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;text-align:center}
+.dot.busy::before{content:"\b7\a\2722\a\2217\a\2736\a\273b\a\273d";display:block;white-space:pre;animation:busy 2s step-end var(--at,0s) infinite}
+@keyframes busy{0.00%{transform:translateY(0px)}21.43%{transform:translateY(-14px)}28.57%{transform:translateY(-28px)}35.71%{transform:translateY(-42px)}42.86%{transform:translateY(-56px)}50.00%{transform:translateY(-70px)}71.43%{transform:translateY(-56px)}78.57%{transform:translateY(-42px)}85.71%{transform:translateY(-28px)}92.86%{transform:translateY(-14px)}100.00%{transform:translateY(0px)}}
+@media (prefers-reduced-motion:reduce){.dot.busy::before{animation:none;transform:translateY(-56px)}}
 .dot.done{background:var(--accent)}
 .dot.ask{background:#ffb454}
 .tab.drag{opacity:.5}
