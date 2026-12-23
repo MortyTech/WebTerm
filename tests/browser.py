@@ -282,6 +282,8 @@ finally:
         meter += [page.locator("#usage").inner_text().split(), page.locator(".meter.high").count(), "resets in 3h 10m" in page.locator("#usage").get_attribute("title"), "resets in 4d 15h" in page.locator("#usage").get_attribute("title")]
         check("the usage of the plan, only for Claude Code", meter == [True, ["5h", "9%", "Week", "72%"], 1, True, True], meter)
         shot(page, "../.work/usage.png")
+        sizes = page.evaluate("[...document.querySelectorAll('.meter')].map(m => m.getBoundingClientRect().width)")
+        check("both usage bars have one length", abs(sizes[0] - sizes[1]) < .5, sizes)
         bell = "getComputedStyle(document.querySelector('#alerts svg'))"
         off = page.evaluate(f"[{bell}.fill, document.querySelector('#alerts').getAttribute('aria-pressed')]")
         page.evaluate("document.querySelector('#alerts').setAttribute('aria-pressed', true)")
@@ -485,6 +487,29 @@ finally:
         page.set_viewport_size({"width": 412, "height": 839})
         page.wait_for_timeout(300)
         page.tap("#keys >> text=^C")
+        # Every emoji must take as many columns here as in tmux: then the bar after it stands in the same place.
+        signs = ["\u26a0\ufe0f", "\u26a0", "\u2764\ufe0f", "1\ufe0f\u20e3", "\u2705", "\U0001f44d\U0001f3fd", "\U0001f468\u200d\U0001f4bb", "\U0001f1ee\U0001f1f7", "\U0001f680", "\u0633\u0644\u0627\u0645", "e\u0301", "\u4e2d"]
+        page.evaluate("autoRtl = false")
+        lines = Path(folder) / "emoji"
+        lines.write_text("".join(f"\x1b[48;5;237m{s}|  CREATE_FAILED\x1b[0m\n" for s in signs))
+        page.keyboard.type(f"clear; cat {lines}")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(900)
+        look = lambda: page.evaluate("n => active.rows.slice(0, n).map(r => { const m = r.map.find(m => m.node.data[m.at] === '|'); return [m?.x, r.textContent.split('|')[0]]; })", len(signs))
+        first = look()
+        page.set_viewport_size({"width": 1000, "height": 520}); page.wait_for_timeout(700)
+        again = look()
+        check("emoji stay the same when tmux draws the screen again", first == again and [t for _, t in first][:2] == signs[:2] and [t for _, t in first][3:9] == signs[3:9], (first, again))
+        here = [x for x, _ in first]
+        there = []
+        for n, s in enumerate(signs):
+            app.tmux("new-session", "-d", "-s", f"sign{n}", "-x", "40", "-y", "5", f"printf '%s' '{s}'; sleep 9")
+            page.wait_for_timeout(200)
+            there.append(int(app.tmux("display-message", "-p", "-t", f"=sign{n}:", "#{cursor_x}")))
+            app.tmux("kill-session", "-t", f"=sign{n}")
+        check("emoji take the same columns as in tmux", here == there, (here, there))
+        shot(page, "../.work/emoji.png")
+        page.evaluate("autoRtl = true")
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)

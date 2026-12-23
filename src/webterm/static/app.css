@@ -111,8 +111,8 @@ html,body{overscroll-behavior:none}
 .grid{isolation:isolate}
 .bar{position:absolute;pointer-events:none;background:var(--select);mix-blend-mode:var(--select-blend)}
 .grid ::selection{background:transparent}
-#usage{display:flex;gap:12px;color:var(--dim);font-size:13px;white-space:nowrap}
-.meter{display:inline-block;padding-bottom:4px;background:linear-gradient(var(--meter,var(--accent)) 0 0) 0 100%/var(--used) 3px no-repeat,linear-gradient(var(--line) 0 0) 0 100%/100% 3px no-repeat}
+#usage{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;color:var(--dim);font-size:13px;white-space:nowrap}
+.meter{display:flex;justify-content:space-between;gap:5px;padding-bottom:4px;background:linear-gradient(var(--meter,var(--accent)) 0 0) 0 100%/var(--used) 3px no-repeat,linear-gradient(var(--line) 0 0) 0 100%/100% 3px no-repeat}
 .meter b{color:var(--fg);font-weight:600}
 .meter.high{--meter:#ffb454}
 .meter.full{--meter:var(--error)}

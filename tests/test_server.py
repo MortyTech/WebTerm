@@ -105,7 +105,8 @@ def test_terminal(app):
     sid = json.loads(data)["id"]
     assert status == 200
     with app.terminal(sid) as ws:
-        assert json.loads(ws.recv(timeout=5))["t"] == "states"
+        first = json.loads(ws.recv(timeout=5))
+        assert first["t"] == "tmux" and 200 < first["version"] < 1000
         read_until(ws, "$ ")                              # older tmux drops what is typed before it is ready
         ws.send("echo سلام-$((40+2)); stty size\r".encode())
         seen = read_until(ws, "24 90")

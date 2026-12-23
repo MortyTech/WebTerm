@@ -95,6 +95,13 @@ async def tmux(*args, stdin=None):
     return p.returncode, out.decode(errors="replace"), err.decode(errors="replace").strip()
 
 
+async def tmux_version():
+    """304 for "3.4", "3.4a" or "next-3.4". The running tmux server counts, not the program on the disk."""
+    _, out, _ = await tmux("display-message", "-p", "#{version}")
+    m = re.search(r"(\d+)\.(\d+)", out)
+    return int(m[1]) * 100 + int(m[2]) if m else 304
+
+
 async def index(request):
     return FileResponse(STATIC / "index.html")
 
@@ -382,6 +389,7 @@ async def terminal(ws):
 
     task = None
     try:
+        await ws.send_text(json.dumps({"t": "tmux", "version": await tmux_version()}))
         await ws.send_text(json.dumps({"t": "states", "states": states}))
         await ws.send_text(json.dumps({"t": "usage", "usage": usage}))
         sockets.add(ws)

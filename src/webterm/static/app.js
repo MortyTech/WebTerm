@@ -123,6 +123,7 @@ class Tab {
     ws.onmessage = e => {
       if (typeof e.data !== "string") return this.term.write(new Uint8Array(e.data));
       const m = JSON.parse(e.data);
+      if (m.t === "tmux") useTmuxWidths(this.term, this.tmux = m.version);
       if (m.t === "states") onStates(m.states);
       if (m.t === "usage") { usage = m.usage; drawUsage(); }
     };
@@ -399,7 +400,10 @@ class Tab {
         if (block) this.drawnCursor = true;
         const s = block ? this.style(c, 0) : this.style(c), ch = c.getChars() || " ";
         if (linkOn(this.links, y, x)) s.css += (s.bg ? "" : "color:var(--accent);") + "text-decoration:underline;text-underline-offset:3px;";
-        cells.push({ c: ch, w: c.getWidth(), x, ...s });
+        const w = c.getWidth(), before = cells.at(-1);
+        // tmux 3.4 sends "⚠️" as one column and a blank. The blank also has the frame of a key such as 1️⃣.
+        if (this.tmux === 304 && before?.w === 1 && before.c.endsWith("\ufe0f") && /^ \u20e3?$/.test(ch)) { before.c += ch.slice(1); before.w = 2; key += ch; continue; }
+        cells.push({ c: ch, w, x, ...s });
         key += ch + "\u0001" + s.css + "\u0002";
       }
       // The cursor keeps blanks before it, so its row depends on its column.
@@ -462,6 +466,8 @@ class Tab {
       const s = document.createElement("span");
       if (css) s.style.cssText = css;
       if (odd) { s.style.display = "inline-block"; s.style.width = cells[start].w * cell.w + "px"; s.style.height = "var(--h)"; s.style.verticalAlign = "top"; }
+      // An older tmux gives such an emoji one column only: make it small enough to be whole.
+      if (odd && cells[start].w === 1 && text.includes("\ufe0f")) s.style.fontSize = ".5em";
       if (odd && boxScale !== 1 && /[\u2500-\u259f]/.test(text)) {
         s.style.width = cell.w / boxScale + "px"; s.style.marginRight = cell.w - cell.w / boxScale + "px";
         s.style.transform = `scaleX(${boxScale})`; s.style.transformOrigin = "left";
