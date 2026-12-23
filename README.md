@@ -22,14 +22,21 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 ## Right-to-left text that reads correctly
 
 - Persian, Arabic and Hebrew start on the right, English stays on the left, and **mixed lines** read correctly, also inside tables and while you type
+- Switches and paths such as `--output` and `~/reports/` keep their signs on the correct side in a Persian sentence
 - **9 Persian fonts** by Saber Rastikerdar
 
 ![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
 
+## Notes next to your work
+
+The notebook button opens one simple page for your own notes. It saves while you write, in a plain text file (`~/.webterm/notes.txt`) on the machine where WebTerm runs, so the same notes are there on your laptop and your phone. It uses the font, size and theme of the terminal, with the same right-to-left text.
+
+![Notes](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/notes.png)
+
 ## A good terminal for everything else
 
-- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; right-click to pin, rename or color one
-- **Notes**: one page for your own notes, saved on the server, with the same font and right-to-left text
+- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; right-click to rename or color one
+- **Pinned tabs** stay first and never move, and can't be closed by accident
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
@@ -122,6 +129,8 @@ pip install -e . pytest
 pytest tests                    # needs tmux
 node --test tests/static.test.js
 python tests/browser.py         # needs playwright and Chromium
+python tests/notes.py           # the notes; also: firefox, webkit
+python tests/screenshots.py docs   # draws the pictures above again
 ```
 
 ## License
