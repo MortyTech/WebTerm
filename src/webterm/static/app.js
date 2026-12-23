@@ -742,7 +742,7 @@ class Tab {
     }, []);
   }
   close() {
-    this.closed = true; clearTimeout(this.timer); this.ws.close(); this.term.dispose(); this.el.remove();
+    this.closed = true; clearTimeout(this.timer); this.ws?.close(); this.term.dispose(); this.el.remove();
     const i = tabs.indexOf(this);
     tabs.splice(i, 1);
     if (active === this) { active = null; if (tabs.length) select(tabs[Math.min(i, tabs.length - 1)]); }
@@ -848,7 +848,14 @@ async function addImages(files) {
 
 function pickColor(t, x, y) {
   const set = c => { c ? colors[t.name] = c : delete colors[t.name]; store.set("colors", colors); $("colors").hidePopover(); drawTabs(); };
-  $("colors").replaceChildren(...COLORS.map((c, i) => { const b = button("", "Color " + (i + 1), () => set(c)); b.style.background = c; return b; }), button("×", "No color", () => set("")));
+  const row = document.createElement("div"), item = (text, run) => {
+    const b = button(text, "", () => { $("colors").hidePopover(); run(); });
+    b.className = "item"; b.setAttribute("role", "menuitem");
+    return b;
+  };
+  row.className = "swatches";
+  row.append(...COLORS.map((c, i) => { const b = button("", "Color " + (i + 1), () => set(c)); b.style.background = c; return b; }), button("×", "No color", () => set("")));
+  $("colors").replaceChildren(item(pins[t.name] ? "Unpin" : "Pin", () => pin(t)), item("Rename…", () => rename(t)), row);
   $("colors").style.left = Math.min(x, innerWidth - 300) + "px"; $("colors").style.top = y + "px";
   $("colors").showPopover();
 }
@@ -860,6 +867,14 @@ document.addEventListener("keydown", e => {
   e.preventDefault(); e.stopImmediatePropagation(); $("colors").hidePopover();
 }, true);
 
+// Pinned tabs stand first and cannot be closed by accident.
+let pins = store.get("pins", {});
+const pinsFirst = () => tabs.sort((a, b) => !!pins[b.name] - !!pins[a.name]);
+function pin(t) {
+  pins[t.name] ? delete pins[t.name] : pins[t.name] = true;
+  store.set("pins", pins); pinsFirst(); save(); drawTabs();
+}
+const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 2h8v2l-1.5 1v6l3.5 3v2h-5v6l-1 1-1-1v-6H6v-2l3.5-3V5L8 4z"/></svg>';
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
@@ -874,6 +889,7 @@ function openSession(id, focus) {
   if (!tab) {
     const s = sessions.find(s => s.id === id);
     tabs.push(tab = new Tab(id, s?.name || id, s?.created));
+    pinsFirst();
   }
   select(tab, focus);
 }
@@ -900,8 +916,9 @@ function drawTabs() {
     name.setAttribute("role", "tab"); name.setAttribute("aria-selected", t === active);
     const x = button("×", `Close ${t.name} (the session keeps running)`, () => t.close());
     x.className = "x";
+    if (pins[t.name]) { x.className = "x pin"; x.innerHTML = PIN; x.title = `Unpin ${t.name}`; x.setAttribute("aria-label", x.title); x.onclick = () => pin(t); }
     d.onmousedown = e => { if (e.button === 1) e.preventDefault(); };   // no auto-scroll
-    d.onauxclick = e => { if (e.button === 1) { e.preventDefault(); t.close(); } };
+    d.onauxclick = e => { if (e.button === 1) { e.preventDefault(); if (!pins[t.name]) t.close(); } };
     if (colors[t.name]) d.style.setProperty("--tab", colors[t.name]);
     d.oncontextmenu = e => { e.preventDefault(); pickColor(t, e.clientX, e.clientY + 8); };
     d.draggable = true;
@@ -916,7 +933,7 @@ function drawTabs() {
       tabs.splice(tabs.indexOf(t) + after, 0, dragged);
       after ? d.after(el) : d.before(el);
     };
-    d.ondragend = () => { dragged = null; save(); drawTabs(); };
+    d.ondragend = () => { dragged = null; pinsFirst(); save(); drawTabs(); };
     const state = t.alert || (t.state === "ask" ? "ask" : t.state === "busy" ? "busy" : "");
     if (state) {
       const dot = document.createElement("span"), label = { busy: "Claude is working", done: "Claude has finished", ask: "Claude needs your answer" }[state];
@@ -945,6 +962,7 @@ async function refresh() {
     }
     if (s && s.name !== t.name) {
       if (colors[t.name]) { colors[s.name] = colors[t.name]; delete colors[t.name]; store.set("colors", colors); }
+      if (pins[t.name]) { pins[s.name] = true; delete pins[t.name]; store.set("pins", pins); }
       t.name = s.name; changed = true; }
   }
   if (changed) { save(); drawTabs(); }

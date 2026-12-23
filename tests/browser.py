@@ -549,6 +549,28 @@ finally:
         got += [hidden.evaluate("active.open()"), size() == whole]      # loaded in the background: connected, with the old size
         check("a page without a size does not shrink the session", got == [True] * 6, (got, whole, size()))
         hidden.close()
+        # The menu of a tab: pin, rename, color.
+        pinned = browser.new_page(viewport={"width": 1000, "height": 520}, device_scale_factor=2)
+        pinned.on("pageerror", lambda e: errors.append(str(e)))
+        enter(pinned, app)
+        pinned.click("#menu >> text=server"); pinned.click("#add"); pinned.click("#menu >> text=پروژه"); pinned.wait_for_timeout(500)
+        names = lambda: pinned.evaluate("tabs.map(t => t.name)")
+        menu = lambda name: pinned.locator(".tab", has_text=name).click(button="right")
+        menu("پروژه"); got = [names(), pinned.locator("#colors .item").all_inner_texts()]
+        shot(pinned, "../.work/tabmenu.png")
+        pinned.click("#colors >> text=Pin"); got.append(names())
+        pinned.locator(".tab", has_text="پروژه").click(button="middle"); got.append(len(names()))
+        shot(pinned, "../.work/pinned.png")
+        pinned.reload(); pinned.wait_for_timeout(900); got += [names(), pinned.locator(".x.pin").count()]
+        check("a pinned tab stands first, cannot be closed, and is remembered", got == [["server", "پروژه"], ["Pin", "Rename…"], ["پروژه", "server"], 2, ["پروژه", "server"], 1], got)
+        pinned.once("dialog", lambda d: d.accept("renamed"))
+        menu("پروژه"); pinned.click("#colors >> text=Rename"); pinned.wait_for_timeout(600); got = [names(), pinned.locator(".x.pin").count()]
+        pinned.once("dialog", lambda d: d.accept("پروژه"))
+        menu("renamed"); pinned.click("#colors >> text=Rename"); pinned.wait_for_timeout(600); got.append(names())
+        menu("پروژه"); pinned.click("#colors [title='Color 1']"); got.append(pinned.evaluate("!!colors['پروژه']"))
+        menu("پروژه"); pinned.click("#colors >> text=Unpin"); got.append(pinned.locator(".x.pin").count())
+        check("rename keeps the pin, color and unpin work", got == [["renamed", "server"], 1, ["پروژه", "server"], True, 0], got)
+        pinned.close()
         # The message box of Claude Code: its own selection, which can be deleted and replaced.
         fake = Path(__file__).with_name("fake_claude.py")
         app.tmux("new-session", "-d", "-s", "box", "-x", "100", "-y", "20", f"exec bash -c \"exec -a claude {sys.executable} {fake}\"")

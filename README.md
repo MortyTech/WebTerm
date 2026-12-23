@@ -28,7 +28,7 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 
 ## A good terminal for everything else
 
-- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors
+- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; right-click to pin, rename or color one
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
