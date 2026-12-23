@@ -28,6 +28,10 @@ def enter(page, app):
     page.wait_for_selector("#menu .row")
 
 
+def cell_h(page):
+    return page.evaluate("cell.h")
+
+
 def shot(page, name):
     if shots:
         page.screenshot(path=str(shots / name))
@@ -106,6 +110,23 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.mouse.up()
         page.wait_for_timeout(200)
         check("two lines", clip() == "Plain English stays left to right.\nسلام! این خط فارسی از راست شروع می‌شود.", clip())
+        look = """() => { const b = [...document.querySelectorAll('.bar')].map(b => b.getBoundingClientRect());
+          return { n: b.length, high: b.every(q => Math.abs(q.height - cell.h) < .1), rows: new Set(b.map(q => Math.round(q.top))).size, wide: Math.max(0, ...b.map(q => q.width)) }; }"""
+        page.mouse.move(right - 1, y2 + cell_h(page))
+        page.mouse.down()
+        page.mouse.move(right - 995, y2 + cell_h(page), steps=8)
+        r = page.evaluate(look)
+        check("one even highlight over Persian and English", r["n"] == 1 and r["high"] and r["wide"] > 400, r)
+        shot(page, "../.work/bar1.png")
+        page.mouse.move(right - 900, y2 + 7 * cell_h(page), steps=8)
+        r = page.evaluate(look)
+        check("even highlight over many rows", r["high"] and r["rows"] == 7, r)
+        shot(page, "../.work/bar2.png")
+        page.mouse.up()
+        page.mouse.click(left + 300, y)
+        page.wait_for_timeout(200)
+        check("a click removes the highlight", page.locator(".bar").count() == 0)
+
         def rectangle(x1, y1, x2, y2, late=False):
             page.mouse.move(x1, y1)
             if not late:
@@ -135,15 +156,15 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.evaluate("navigator.clipboard.writeText('before')")
         page.keyboard.press("Control+c")
         page.wait_for_timeout(200)
-        check("Ctrl+C copies the rectangle", "running" in clip() and page.locator(".block").count() == 1, clip())
+        check("Ctrl+C copies the rectangle", "running" in clip() and page.locator(".block:not(.bar)").count() == 1, clip())
         page.keyboard.press("a")
         page.keyboard.press("Backspace")
         page.wait_for_timeout(200)
-        check("a key removes the rectangle", page.locator(".block").count() == 0)
+        check("a key removes the rectangle", page.locator(".block:not(.bar)").count() == 0)
         page.keyboard.down("Alt")
         page.mouse.click(left + 300, y)
         page.keyboard.up("Alt")
-        check("Alt+click selects nothing", page.locator(".block").count() == 0)
+        check("Alt+click selects nothing", page.locator(".block:not(.bar)").count() == 0)
         page.mouse.dblclick(left + 20, y)
         page.wait_for_timeout(200)
         check("double click copies a word", clip().strip() == "Plain", clip())

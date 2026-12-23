@@ -101,3 +101,4 @@ html,body{overscroll-behavior:none}
 #fonts button{gap:14px}
 #fonts .sub{color:var(--dim)}
 .block{position:absolute;pointer-events:none;background:var(--accent);opacity:.35}
+.grid ::selection{background:transparent}

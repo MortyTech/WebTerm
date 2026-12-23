@@ -395,6 +395,7 @@ class Tab {
       s.display = "inline-block"; s.transformOrigin = "right"; s.transform = `scaleX(${fit})`; s.marginLeft = -left + "px";
     }
     this.placeCursor(curX, curY);
+    drawSelection();
   }
   drawRow(row, cells, curX, fresh) {
     row.textContent = ""; row.map = []; row.lines = [];
@@ -870,6 +871,43 @@ function letterAt(e) {
   const node = p ? p.offsetNode : r?.startContainer;
   return node && active.grid.contains(node) ? [node, p ? p.offset : r.startOffset] : null;
 }
+// The browser paints a selection as high as each font, so Persian would stand out from English.
+// Its own color is off (see app.css): paint bars in the exact height of the rows instead.
+let bars = [];
+function drawSelection() {
+  const s = getSelection(), fresh = [];
+  if (active && !s.isCollapsed && s.rangeCount) {
+    const all = s.getRangeAt(0), part = document.createRange(), g = active.grid.getBoundingClientRect();
+    const chosen = active.rows.map((row, y) => [row, y]).filter(([row]) => all.intersectsNode(row));
+    for (const [row, y] of chosen) {
+      let runs = [];
+      if (y > chosen[0][1] && y < chosen.at(-1)[1]) runs = [[0, active.term.cols * cell.w]];
+      else {
+        for (const node of new Set((row.map || []).map(m => m.node))) {
+          if (!all.intersectsNode(node)) continue;
+          part.setStart(node, node === all.startContainer ? all.startOffset : 0);
+          part.setEnd(node, node === all.endContainer ? all.endOffset : node.length);
+          if (!part.collapsed) for (const q of part.getClientRects()) if (q.width) runs.push([q.left - g.left, q.right - g.left]);
+        }
+        runs = runs.sort((a, b) => a[0] - b[0]).reduce((done, r) => {
+          const last = done.at(-1);
+          if (last && r[0] <= last[1] + 3) last[1] = Math.max(last[1], r[1]); else done.push(r);
+          return done;
+        }, []);
+      }
+      for (const [left, right] of runs) {
+        const bar = document.createElement("div");
+        bar.className = "block bar";
+        bar.style.cssText = `left:${left}px;top:${y * cell.h}px;width:${right - left}px;height:${cell.h}px`;
+        fresh.push(bar);
+      }
+    }
+  }
+  for (const bar of bars) bar.remove();
+  bars = fresh;
+  if (bars.length) active.grid.append(...bars);
+}
+document.addEventListener("selectionchange", drawSelection);
 // With Alt (Option on a Mac) held, dragging selects a rectangle instead of whole lines.
 function clearBlock() { block?.el.remove(); block = null; }
 function drawBlock(x, y) {
