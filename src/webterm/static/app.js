@@ -116,6 +116,12 @@ class Tab {
     this.fit(); this.connect();
   }
   connect() {
+    // Not shown yet: connect with the last good size, for the alerts. Without one, fit() connects later.
+    if (!this.sized) {
+      const last = store.get("grid", null);
+      if (!last) { this.waiting = true; return; }
+      this.term.resize(...last);
+    }
     const { cols, rows } = this.term;
     const ws = this.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?id=${encodeURIComponent(this.id)}&cols=${cols}&rows=${rows}`);
     ws.binaryType = "arraybuffer";
@@ -324,13 +330,18 @@ class Tab {
   }
   size() { this.send({ t: "size", cols: this.term.cols, rows: this.term.rows }); }
   fit() {
+    // A page that is not shown can have no size at all. tmux would shrink the session to it on every device.
+    if (!this.el.clientWidth || !this.el.clientHeight || !(cell.w > 0 && cell.h > 0)) return;
+    this.sized = true;
     this.grid.style.fontSize = fontSize + "px";
     this.grid.style.setProperty("--h", cell.h + "px");
     const cols = Math.max(20, Math.floor((this.el.clientWidth - 16) / cell.w));
     const rows = Math.max(5, Math.floor((this.el.clientHeight - 12) / cell.h));
+    store.set("grid", [cols, rows]);
     if (cols !== this.term.cols) this.unselect();
     if (cols !== this.term.cols || rows !== this.term.rows) { this.term.resize(cols, rows); this.size(); }
     this.keys = []; this.schedule();
+    if (this.waiting) { this.waiting = false; this.connect(); }
   }
   // Dragging selects text; a plain click goes to the program (Claude Code's buttons).
   onMouseUp(e) {

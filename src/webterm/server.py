@@ -215,9 +215,7 @@ async def claude_states():
     _, out, _ = await tmux(*args[:-1])
     states = {}
     for sid, screen in zip(ids, out.split(mark)):
-        # Only the footer counts: the conversation itself may contain these words.
-        footer = " ".join([l for l in screen.splitlines() if l.strip()][-3:]).lower()
-        states[sid] = "busy" if "esc to interrupt" in footer else "ask" if "esc to cancel" in footer else "idle"
+        states[sid] = claude.state(screen)
     return states
 
 

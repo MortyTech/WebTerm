@@ -229,3 +229,15 @@ def test_usage(tmp_path):
     assert read_usage(text, now) == {"session": {"used": 9, "resets": at(2026, 12, 30, 23, 30)}, "week": {"used": 73, "resets": at(2027, 1, 4, 11)}}
     assert read_usage("Current session: 0% used\n", now) == {"session": {"used": 0, "resets": None}}
     assert read_usage("Total cost: $0.12", now) == {}
+
+
+def test_state():
+    from webterm.claude import state
+    box = "\n{0}\n❯ {1}\n{0}\n  auto mode on{2}\n"
+    line, star = "─" * 40, "● Running 1 command…\n\n✽ Perambulating… (3m 29s · ↓ 6.8k tokens)\n"
+    assert state(star + box.format(line, "", " · esc to interrupt")) == "busy"
+    assert state(star + box.format(line, "a draft hides the hint", "")) == "busy"
+    assert state("· Thinking…\n  ⎿  Tip: something" + box.format(line, "draft", "")) == "busy"
+    assert state("● Done\n\n✻ Cooked for 7m 29s · done 11:18 PM\n" + box.format(line, "draft", "")) == "idle"
+    assert state("● I saw this:\n  ✽ Perambulating… (3s)\n❯ * more…\n" + box.format(line, "", "")) == "idle"
+    assert state("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\n Esc to cancel") == "ask"

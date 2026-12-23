@@ -15,6 +15,23 @@ CODES = re.compile(r"\x1b\[[0-9;:]*m")
 HINT = re.compile(r"\x1b\[2m.*?(?:\x1b\[(?:0|22)?m|$)")      # the grey example in an empty box
 
 
+WORKING = re.compile(r"[·✢✳*∗✶✻✽] \S.*…(?: \(.*)?$")      # "✽ Thinking… (12s · 1k tokens)"
+
+
+def state(screen):
+    """busy, ask or idle, from what a session shows."""
+    lines = [line.rstrip() for line in screen.splitlines() if line.strip()]
+    # Only the footer and the line with the star count: the conversation itself may contain such words.
+    footer = " ".join(lines[-3:]).lower()
+    if "esc to interrupt" in footer:
+        return "busy"
+    if "esc to cancel" in footer:
+        return "ask"
+    # The footer drops its hint while there is a draft in the message box. The star stays, at the very
+    # left, where the conversation has no text.
+    return "busy" if any(WORKING.match(line) for line in lines[-30:]) else "idle"
+
+
 def message_box(screen):
     """The text in the message box, or None when there is no box, such as in a menu or a question."""
     lines = screen.splitlines()

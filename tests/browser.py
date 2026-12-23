@@ -514,6 +514,26 @@ finally:
         check("emoji take the same columns as in tmux", here == there, (here, there))
         shot(page, "../.work/emoji.png")
         page.evaluate("autoRtl = true")
+        # A page without a size must not shrink the session for the others.
+        size = lambda: app.tmux("display-message", "-p", "-t", "=server:", "#{window_width}x#{window_height}").strip()
+        hidden = browser.new_page(viewport={"width": 1000, "height": 520})
+        enter(hidden, app)
+        hidden.evaluate("document.querySelector('#screens').style.display = 'none'")
+        hidden.click("#menu >> text=server")
+        hidden.wait_for_timeout(900)
+        got = [hidden.evaluate("!active.ws")]
+        hidden.evaluate("document.querySelector('#screens').style.display = ''")
+        hidden.wait_for_timeout(900)
+        whole = size(); got += [hidden.evaluate("active.open()"), int(whole.split("x")[0]) > 80]
+        hidden.evaluate("document.querySelector('#screens').style.display = 'none'")
+        hidden.wait_for_timeout(900)
+        got.append(size() == whole)
+        hidden.add_init_script("addEventListener('DOMContentLoaded', () => { document.querySelector('#screens').style.display = 'none'; })")
+        hidden.reload()
+        hidden.wait_for_timeout(1500)
+        got += [hidden.evaluate("active.open()"), size() == whole]      # loaded in the background: connected, with the old size
+        check("a page without a size does not shrink the session", got == [True] * 6, (got, whole, size()))
+        hidden.close()
         # The message box of Claude Code: its own selection, which can be deleted and replaced.
         fake = Path(__file__).with_name("fake_claude.py")
         app.tmux("new-session", "-d", "-s", "box", "-x", "100", "-y", "20", f"exec bash -c \"exec -a claude {sys.executable} {fake}\"")
