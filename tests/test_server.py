@@ -241,3 +241,20 @@ def test_state():
     assert state("● Done\n\n✻ Cooked for 7m 29s · done 11:18 PM\n" + box.format(line, "draft", "")) == "idle"
     assert state("● I saw this:\n  ✽ Perambulating… (3s)\n❯ * more…\n" + box.format(line, "", "")) == "idle"
     assert state("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\n Esc to cancel") == "ask"
+
+
+def test_notes(app):
+    assert app.call("GET", "/api/notes")[0] == 401
+    app.login()
+    first = json.loads(app.call("GET", "/api/notes")[1])
+    assert first["text"] == ""
+    status, data, _ = app.call("POST", "/api/notes", {"text": "یادداشت\nline 2 \r end", "base": first["version"]})
+    second = json.loads(data)["version"]
+    assert status == 200 and json.loads(app.call("GET", "/api/notes")[1]) == {"text": "یادداشت\nline 2 \r end", "version": second}
+    status, data, _ = app.call("POST", "/api/notes", {"text": "from an old page", "base": first["version"]})
+    assert status == 409 and json.loads(data)["text"].startswith("یادداشت")
+    assert app.call("POST", "/api/notes", {"text": "", "base": second})[0] == 200
+    kept = [f for f in app.home.glob("notes-*.txt")]           # as it was before today's first change
+    assert len(kept) == 1 and "یادداشت" in kept[0].read_text() and kept[0].stat().st_mode & 0o777 == 0o600
+    assert app.call("POST", "/api/notes", {"text": 5, "base": second})[0] == 400
+    assert app.call("POST", "/api/notes", {"text": "x" * 1100000, "base": ""})[0] == 413

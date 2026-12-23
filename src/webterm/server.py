@@ -16,6 +16,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from . import claude
 from . import config as settings
+from . import notes
 from . import sessions as saved_sessions
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -40,6 +41,7 @@ sockets = set()
 states = {}      # session id -> busy | ask | idle
 usage = {}       # how much of the Claude plan is used: session and week
 USAGE_SECONDS = 60
+notes_lock = asyncio.Lock()
 
 
 def digest(token):
@@ -74,11 +76,11 @@ class Guard:
         await self.app(scope, receive, send if ws else send_with_headers)
 
 
-async def read_json(request):
+async def read_json(request, limit=65536):
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
-        if len(data) > 65536:
+        if len(data) > limit:
             return None
     try:
         body = json.loads(data)
@@ -200,6 +202,26 @@ async def upload(request):
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
         f.write(data)
     return JSONResponse({"path": str(path)})
+
+
+async def get_notes(request):
+    return JSONResponse(await asyncio.to_thread(notes.read, settings.NOTES))
+
+
+async def save_notes(request):
+    body = await read_json(request, 2 * notes.NOTES_MAX) or {}
+    text, base = body.get("text"), body.get("base")
+    if not isinstance(text, str) or not isinstance(base, str):
+        return JSONResponse({"error": "Bad request"}, 400)
+    if len(text.encode(errors="replace")) > notes.NOTES_MAX:
+        return JSONResponse({"error": "The notes are larger than 1 MB"}, 413)
+    async with notes_lock:
+        version = await asyncio.to_thread(notes.save, settings.NOTES, text, base)
+        if version is None:        # changed by another page in the meantime
+            return JSONResponse(await asyncio.to_thread(notes.read, settings.NOTES), 409)
+    news = json.dumps({"t": "notes", "version": version})
+    await asyncio.gather(*[asyncio.wait_for(ws.send_text(news), 5) for ws in list(sockets)], return_exceptions=True)
+    return JSONResponse({"version": version})
 
 
 async def claude_states():
@@ -475,6 +497,8 @@ def make_app(config):
         Route("/api/sessions", list_sessions, methods=["GET"]),
         Route("/api/sessions", change_session, methods=["POST"]),
         Route("/api/upload", upload, methods=["POST"]),
+        Route("/api/notes", get_notes, methods=["GET"]),
+        Route("/api/notes", save_notes, methods=["POST"]),
         WebSocketRoute("/ws", terminal),
         Mount("/static", StaticFiles(directory=STATIC)),
     ])

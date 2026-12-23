@@ -18,11 +18,11 @@ function isRtl(text) {
 }
 
 // Dashes, slashes and dots have no direction of their own. In a Persian sentence the browser would put
-// those at the edge of an English part on the wrong side: --output looks like output--. This gives the
-// places (indexes of texts) that need an invisible left-to-right mark, so that they stay with their word.
+// those at the edge of an English part on the wrong side: --output looks like output--. This finds the
+// parts that must stay together: from and to are indexes of texts, start and end tell which edges have signs.
 const CLOSE = { ")": "(", "]": "[", "}": "{", ">": "<" };
-function ltrMarks(texts) {
-  const marks = new Set();
+function ltrRuns(texts) {
+  const runs = [];
   for (let i = 0; i < texts.length;) {
     if (RTL.test(texts[i])) { i++; continue; }
     let end = i;
@@ -45,13 +45,14 @@ function ltrMarks(texts) {
         if (!/^[-/~\\+*=]$/.test(c)) break;
         b = n;
       }
-      if (a < first) marks.add(a);
-      if (b > last) marks.add(b + 1);
+      if (a < first || b > last) runs.push({ from: a, to: b + 1, start: a < first, end: b > last });
     }
     i = end;
   }
-  return marks;
+  return runs;
 }
+// The places that need an invisible left-to-right mark for that.
+const ltrMarks = texts => new Set(ltrRuns(texts).flatMap(r => [...(r.start ? [r.from] : []), ...(r.end ? [r.to] : [])]));
 
 // Persian words inside a left-to-right piece: each run is one box, so its
 // letters stay joined and the text after it keeps its column.
@@ -107,4 +108,4 @@ function splitRow(cells, blink = false) {
   }
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks };
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns };

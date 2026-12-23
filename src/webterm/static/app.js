@@ -90,6 +90,9 @@ class Tab {
     $("screens").append(this.el);
     this.term = new Terminal({ theme: engineTheme(), scrollback: 0, allowProposedApi: true, macOptionIsMeta: false });
     this.term.open(this.el.querySelector(".engine"));
+    // While the notes are open, nothing may type into the terminal behind them.
+    const focus = this.term.focus.bind(this.term);
+    this.term.focus = () => noting ? $("note-text").focus() : focus();
     this.term.attachCustomKeyEventHandler(e => this.onKey(e));
     this.term.onData(d => this.typed(withCtrl(d)));
     this.term.onBinary(d => this.sendBytes(Uint8Array.from(d, c => c.charCodeAt(0))));
@@ -132,6 +135,7 @@ class Tab {
       if (m.t === "tmux") useTmuxWidths(this.term, this.tmux = m.version);
       if (m.t === "copied") this.fieldCopied?.(m.text);
       if (m.t === "states") onStates(m.states);
+      if (m.t === "notes" && notes.version && m.version !== notes.version) notes.load().catch(() => {});
       if (m.t === "usage") { usage = m.usage; drawUsage(); }
     };
     ws.onclose = async e => {
@@ -768,7 +772,7 @@ function toast(text, brief = false) {
 
 // Claude Code states pushed by the server: busy, ask or idle.
 const LONG = 15000;
-const watching = t => t === active && !document.hidden && document.hasFocus();
+const watching = t => t === active && !noting && !document.hidden && document.hasFocus();
 function onStates(states) {
   let changed = false;
   for (const t of tabs) {
@@ -878,9 +882,26 @@ function pin(t) {
   store.set("pins", pins); pinsFirst(); save(); drawTabs();
 }
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 2h8v2l-1.5 1v6l3.5 3v2h-5v6l-1 1-1-1v-6H6v-2l3.5-3V5L8 4z"/></svg>';
+// The notes take the place of the terminal until a tab, the button or Esc brings it back.
+let noting = false;
+const notes = new Notes($("note-text"), { rtl: () => autoRtl, store, message: toast, status: text => { $("note-status").textContent = text; } });
+function fitNotes() { $("note-text").style.fontSize = fontSize + "px"; $("note-text").style.lineHeight = cell.h + "px"; }
+async function showNotes(on) {
+  if (on === noting) return;
+  if (on) try { await notes.load(); } catch (e) { return toast(e.message); }
+  noting = on;
+  $("notes").hidden = !on; $("note").setAttribute("aria-pressed", on); $("app").classList.toggle("noting", on);
+  if (on) $("note-text").focus(); else notes.save();
+  drawTabs();
+}
+$("note").onclick = () => { const on = !noting; showNotes(on); if (!on) { active?.fit(); active?.term.focus(); } };
+$("notes").addEventListener("keydown", e => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); $("note").onclick(); } });
+$("notes").addEventListener("click", e => { if (e.target === $("notes")) $("note-text").focus(); });
+addEventListener("pagehide", () => notes.save());
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
+  showNotes(false);
   active = tab; tab.alert = null;
   for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
   tab.fit(); save(); drawTabs();
@@ -913,7 +934,7 @@ function drawTabs() {
   if (dragged) return;      // redrawn when the drag ends
   $("tabs").replaceChildren(...tabs.map((t, i) => {
     const d = document.createElement("div");
-    d.className = "tab" + (t === active ? " on" : "");
+    d.className = "tab" + (t === active && !noting ? " on" : "");
     const name = button(t.name, "", e => clickTab(t, e));
     name.className = "name"; name.dir = "auto";
     name.setAttribute("role", "tab"); name.setAttribute("aria-selected", t === active);
@@ -1004,7 +1025,7 @@ async function showMenu() {
   if (!$("menu").matches(":popover-open")) $("menu").showPopover();
 }
 
-function refit() { measure(); for (const t of tabs) t.fit(); }
+function refit() { measure(); fitNotes(); for (const t of tabs) t.fit(); }
 function resizeText(by) { fontSize = Math.max(9, Math.min(28, fontSize + by)); store.set("size", fontSize); refit(); }
 
 function showLogin() { $("app").hidden = true; $("login").hidden = false; $("password").focus(); }
@@ -1012,7 +1033,7 @@ async function start() {
   await refresh();
   $("login").hidden = true; $("app").hidden = false;
   await Promise.all([document.fonts.load("14px Vazirmatn", "سلام"), loadFont()]).catch(() => {});
-  measure();
+  measure(); fitNotes();
   if (tabs.length) return refit();
   const saved = store.get("tabs", {});
   const wanted = saved.names ? saved.names.map(n => sessions.find(s => s.name === n)) : (saved.open || []).map(id => sessions.find(s => s.id === id));
@@ -1112,7 +1133,7 @@ window.addEventListener("focus", sawActive);
 document.addEventListener("visibilitychange", sawActive);
 // Pictures: paste or drop. These run before xterm.js sees the event.
 document.addEventListener("paste", e => {
-  if ($("app").hidden || !e.clipboardData?.files.length) return;
+  if ($("app").hidden || noting || !e.clipboardData?.files.length) return;
   e.preventDefault(); e.stopImmediatePropagation(); addImages(e.clipboardData.files);
 }, true);
 // The sign that a file can be dropped here. Browsers do not always tell when a drag leaves the page or
@@ -1130,7 +1151,7 @@ document.addEventListener("keydown", e => {
   // Esc is meant for the drag. In Claude Code it would clear the message.
   if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
-const hasFiles = e => e.dataTransfer?.types.includes("Files");
+const hasFiles = e => !noting && e.dataTransfer?.types.includes("Files");
 document.addEventListener("dragover", e => {
   if (!hasFiles(e)) return;
   e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dropSign(true);
@@ -1140,7 +1161,7 @@ document.addEventListener("drop", e => {
   dropSign(false);
   if (!hasFiles(e)) return;
   e.preventDefault();       // never let the browser open the file instead
-  if (!$("app").hidden) addImages(e.dataTransfer.files);
+  if (!$("app").hidden && !noting) addImages(e.dataTransfer.files);
 });
 $("smaller").onclick = () => resizeText(-1);
 $("bigger").onclick = () => resizeText(1);
@@ -1148,6 +1169,7 @@ $("direction").onclick = () => {
   autoRtl = !autoRtl; store.set("auto", autoRtl);
   $("direction").setAttribute("aria-pressed", autoRtl);
   if (active) { active.keys = []; active.draw(); active.term.focus(); }
+  notes.editor.render();
 };
 $("direction").setAttribute("aria-pressed", autoRtl);
 $("logout").onclick = async () => { await api("/api/logout", {}); location.reload(); };
@@ -1169,6 +1191,7 @@ document.addEventListener("keydown", e => {
     e.preventDefault(); e.stopPropagation(); copied = "";
     return copySelection();
   }
+  if (noting) { if (document.activeElement === document.body && !e.metaKey && !e.ctrlKey && !/^(Shift|Control|Alt|Meta)$/.test(e.key)) $("note-text").focus(); return; }
   // After selecting text the focus is on the page: pass typing to the terminal.
   if (document.activeElement !== document.body || !active || e.metaKey || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return;
   if (e.ctrlKey && e.key === "c" && !getSelection().isCollapsed) return;
@@ -1177,7 +1200,7 @@ document.addEventListener("keydown", e => {
   else active.term.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code, keyCode: e.keyCode, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
 }, true);
 document.addEventListener("paste", e => {
-  if (document.activeElement !== document.body || !active) return;
+  if (document.activeElement !== document.body || !active || noting) return;
   e.preventDefault(); active.term.focus(); active.term.paste(e.clipboardData.getData("text/plain"));
 });
 // Browsers that lay the keyboard over the page: keep the last lines above it.

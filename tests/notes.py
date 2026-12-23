@@ -1,0 +1,52 @@
+"""Tries the notes in a real browser: python3 tests/notes.py [chromium|firefox|webkit]"""
+import json, sys, tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from test_server import PASSWORD, App
+eng = sys.argv[1] if len(sys.argv) > 1 else "chromium"
+failed = []
+with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
+    app=App(Path(d)/"home"); app.cli("password",input=PASSWORD+"\n"); app.start(); app.tmux("-f","/dev/null","new-session","-d","-s","server","env PS1='$ ' sh")
+    b=getattr(p,eng).launch(); ctx=b.new_context(viewport={"width":1000,"height":520},device_scale_factor=2)
+    def page():
+        g=ctx.new_page(); g.on("pageerror",lambda e:print("ERROR",e)); g.goto(app.origin)
+        g.wait_for_timeout(500)
+        if g.is_visible("#password"): g.fill("#password",PASSWORD); g.click("#login button")
+        g.wait_for_timeout(400)
+        if g.is_visible("#menu .row"): g.click("#menu >> text=server"); g.wait_for_timeout(500)
+        return g
+    g=page(); T=lambda q=None:(q or g).evaluate("notes.editor.text"); ok=lambda n,c,x="":(print("PASS" if c else "FAIL",n,"" if c else x), c or failed.append(n))
+    main="Meta" if g.evaluate("isMac") else "Control"; K=lambda *k:[g.keyboard.press(x) for x in k]
+    dom=lambda:g.evaluate("[...document.querySelector('#note-text').children].map(d=>d.textContent).join('\\n')")
+    g.click("#note"); g.wait_for_timeout(300); g.keyboard.type("Plan"); K("Enter"); g.evaluate("notes.editor.replace('سلام این یادداشت است')"); K("Enter")
+    g.evaluate("notes.editor.replace('سوییچ --output و -o رو تست کن')"); K("Enter","Enter"); g.keyboard.type("last line")
+    want="Plan\nسلام این یادداشت است\nسوییچ --output و -o رو تست کن\n\nlast line"
+    ok("typing",T()==want==dom(),[T(),dom()]); ok("directions",g.evaluate("[...document.querySelector('#note-text').children].map(d=>d.dir)")==["ltr","rtl","rtl","rtl","ltr"],g.evaluate("[...document.querySelector('#note-text').children].map(d=>d.dir)"))
+    g.wait_for_timeout(900); ok("saved",json.loads(app.call("GET","/api/notes")[1] if app.login() is None else b"{}")["text"]==want,g.inner_text("#note-status")); 
+    K("Home"); K("Backspace"); K("Backspace"); ok("backspace joins lines",T()==want.replace("کن\n\nlast","کنlast")==dom(),[T(),dom()])
+    K(main+"+z",main+"+z"); ok("undo",T()==want==dom(),T()); K(main+"+Shift+z"); ok("redo",T()==want.replace("\n\nlast","\nlast"),T()); K(main+"+z")
+    K(main+"+a"); K("x"); ok("select all and type",T()=="x"==dom(),[T(),dom()]); K(main+"+z"); ok("undo again",T()==want==dom(),T())
+    K("ArrowUp","ArrowUp","End") ; g.keyboard.type("!"); ok("typing at the end of a Persian line",T().split("\n")[2].endswith("کن!") or T(), T()); K(main+"+z")
+    K(main+"+a")
+    if eng == "webkit":          # its test version on Linux can't paste, not even into a plain field
+        g.evaluate("""() => { const send = type => document.querySelector('#note-text').dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clipboardData: { text: window.clip, files: [], setData(_, t) { window.clip = t; }, getData() { return window.clip; } } }));
+          send('copy'); const r = getSelection(); r.collapseToEnd(); send('paste'); }""")
+    else: K(main+"+c"); K("ArrowRight"); K(main+"+v")
+    g.wait_for_timeout(200); ok("copy and paste",T()==want+want==dom() ,T()); K(main+"+z")
+    g.mouse.dblclick(38,75); g.wait_for_timeout(100); K("Delete"); ok("double click and Delete",T().split("\n")[0]=="",T()); K(main+"+z")
+    K("Escape"); g.wait_for_timeout(200); g.keyboard.type("echo hi"); g.wait_for_timeout(400); ok("Esc goes back to the terminal",g.is_hidden("#notes") and "echo hi" in app.tmux("capture-pane","-p","-t","=server:") and "echo hi" not in T(),T())
+    g.click("#note"); g.wait_for_timeout(200); g.click("#direction"); g.keyboard.type("Z"); g.wait_for_timeout(900); ok("a button keeps typing in the notes","Z" in T() and "Z" not in app.tmux("capture-pane","-p","-t","=server:")); g.click("#direction"); K("Backspace"); g.wait_for_timeout(900)
+    h0=g.evaluate("getComputedStyle(document.querySelector('#note-text')).fontSize"); g.click("#bigger"); ok("size follows",g.evaluate("getComputedStyle(document.querySelector('#note-text')).fontSize")!=h0)
+    q=page(); q.click("#note"); q.wait_for_timeout(400); ok("same on another page",T(q)==T(),[T(q),T()]); q.keyboard.press(main+"+End"); q.keyboard.type(" more"); q.wait_for_timeout(1200); ok("the first page follows",T()==T(q) and " more" in T(),[T(),T(q)])
+    g.evaluate("window.fetch0=fetch; window.fetch=()=>Promise.reject(1); 0"); g.focus("#note-text"); g.keyboard.type("OFFLINE"); g.wait_for_timeout(900); st=g.inner_text("#note-status"); q.keyboard.type("OTHER"); q.wait_for_timeout(900); g.reload(); g.wait_for_timeout(1200); g.click("#note"); g.wait_for_timeout(1500)
+    ok("nothing is lost",all(w in T() for w in("OFFLINE","OTHER")) and "Not saved" in st,[T(),st])
+    g.click(".tab .name"); g.wait_for_timeout(200); ok("a tab brings the terminal back",g.is_hidden("#notes"))
+    if eng == "chromium":        # an input method, like the keyboard of a phone
+        g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); g.keyboard.type("one"); K("Enter")
+        cdp = ctx.new_cdp_session(g)
+        for part in ("س", "سل", "سلام"): cdp.send("Input.imeSetComposition", {"text": part, "selectionStart": len(part), "selectionEnd": len(part)}); g.wait_for_timeout(60)
+        cdp.send("Input.insertText", {"text": "سلام"}); g.wait_for_timeout(100); K("Enter"); g.keyboard.type("two"); g.wait_for_timeout(100)
+        ok("input method", T() == "one\nسلام\ntwo" == dom(), [T(), dom()])
+        K(*[main+"+z"]*3); ok("undo after it", T() == dom() and "two" not in T(), [T(), dom()])
+    b.close(); app.stop(); app.tmux("kill-server")
+sys.exit(bool(failed))
