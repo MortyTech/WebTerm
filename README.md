@@ -2,30 +2,38 @@
 
 > **In loving memory of [Saber Rastikerdar](https://github.com/rastikerdar) (صابر راستی‌کردار, 1986–2023)**, who designed Vazirmatn, Sahel, Samim, Shabnam, Parastoo, Gandom, Tanha, Nahid and Vazir Code, and gave them all to the world for free. Every Persian word in WebTerm is written with one of these fonts. Thank you, Saber.
 
-A terminal in your browser for your **tmux** sessions, with real right-to-left text. Persian, Arabic and Hebrew start on the right, English stays on the left, and mixed lines read correctly. Made for long Claude Code sessions, useful for everything else.
+**Claude Code in your browser, with real right-to-left text, from your laptop or your phone.**
+
+I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page or the laptop: Claude keeps working, and everything is there when you come back.
 
 ![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
 
-- **Right-to-left and mixed text**, also inside tables and while you type
-- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors, names
-- **Double-click a tab to rename it**; a Claude Code session in it gets the same name
-- **Sessions come back after a reboot**: windows, panes, folders and Claude Code conversations
-- **Claude Code alerts** when it finishes or needs an answer
-- **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
-- **Paste or drop an image** to give its path to the program
+## Made for Claude Code
+
+- **See what every session is doing**: each tab shows whether Claude is working, has finished or needs your answer
+- **Alerts with sound** when Claude finishes or asks something
+- **Conversations come back after a reboot**, together with their tabs, windows, panes and folders
+- **One name**: double-click a tab to rename it, and the Claude Code session in it gets the same name
+- **Paste or drop a screenshot**, also from a phone, and its path goes into your message
+- **The mouse and keys just work**: clicks and scrolling reach Claude Code, and `Shift+Enter` starts a new line without any setup
+
+## Right-to-left text that reads correctly
+
+- Persian, Arabic and Hebrew start on the right, English stays on the left, and **mixed lines** read correctly, also inside tables and while you type
 - **9 Persian fonts** by Saber Rastikerdar
+
+![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
+
+## A good terminal for everything else
+
+- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder, colors
+- **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
 
 **On a phone:**
 
 <img src="https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/phone.png" width="300" alt="WebTerm on a phone, dark theme"> <img src="https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/phone-light.png" width="300" alt="WebTerm on a phone, light theme">
-
-**Persian fonts:**
-
-![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
-
-Closing the page never stops anything: tmux keeps your sessions running.
 
 ## Install
 
@@ -116,3 +124,5 @@ python tests/browser.py         # needs playwright and Chromium
 ## License
 
 MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`.
+
+WebTerm is an independent project, not made or endorsed by Anthropic.

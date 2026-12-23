@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "webterm-tmux"
 version = "0.1.0"
-description = "A web terminal for tmux with real right-to-left and mixed text, made for Claude Code"
+description = "Claude Code in your browser: a web terminal for tmux with real right-to-left and mixed text"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
