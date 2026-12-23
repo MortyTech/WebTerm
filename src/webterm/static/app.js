@@ -243,6 +243,8 @@ class Tab {
       for (let x = f.left + 2; line && x < this.term.cols; x++) if (line.getCell(x)?.getWidth()) yield [y, x, line.getCell(x)];
     }
   }
+  // The text in the box, without the grey example of an empty one.
+  draft() { return [...this.fieldCells()].filter(([, , c]) => !c.isDim()).map(([, , c]) => c.getChars()).join("").trim(); }
   // The part that Claude Code shows as selected.
   fieldText() {
     const rows = [];
@@ -315,6 +317,10 @@ class Tab {
   // Typing replaces the selected text: Claude Code itself would write next to it.
   typed(d) {
     const bytes = new TextEncoder().encode(d);
+    // Esc twice, or Ctrl+C, empties the message box. Claude Code keeps the text: say how to get it back.
+    if ((d === "\x1b" || d === "\x03") && this.draft()) setTimeout(() => {
+      if (this === active && this.field() && !this.draft()) toast("Message cleared. Press ↑ to get it back");
+    }, 1000);      // tmux holds an Esc back for half a second
     if (!this.marked || /^\x1b\[[IO<?]/.test(d)) return this.sendBytes(bytes);
     const all = this.marked === "all", lit = this.fieldText(), erase = d === "\x7f" || d === "\b" || d === "\x1b[3~";
     this.marked = "";
@@ -1084,14 +1090,29 @@ document.addEventListener("paste", e => {
   if ($("app").hidden || !e.clipboardData?.files.length) return;
   e.preventDefault(); e.stopImmediatePropagation(); addImages(e.clipboardData.files);
 }, true);
+// The sign that a file can be dropped here. Browsers do not always tell when a drag leaves the page or
+// is given up, but they repeat dragover during one: so it goes when that stops, or at any key or move.
+let dropTimer;
+function dropSign(on) {
+  clearTimeout(dropTimer); dropTimer = 0;
+  $("screens").classList.toggle("drop", on);
+  if (on) dropTimer = setTimeout(dropSign, 900, false);
+}
+document.addEventListener("mousemove", () => { if (dropTimer) dropSign(false); }, true);
+document.addEventListener("keydown", e => {
+  if (!$("screens").classList.contains("drop")) return;
+  dropSign(false);
+  // Esc is meant for the drag. In Claude Code it would clear the message.
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 const hasFiles = e => e.dataTransfer?.types.includes("Files");
 document.addEventListener("dragover", e => {
   if (!hasFiles(e)) return;
-  e.preventDefault(); e.dataTransfer.dropEffect = "copy"; $("screens").classList.add("drop");
+  e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dropSign(true);
 });
-document.addEventListener("dragleave", e => { if (!e.relatedTarget) $("screens").classList.remove("drop"); });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) dropSign(false); });
 document.addEventListener("drop", e => {
-  $("screens").classList.remove("drop");
+  dropSign(false);
   if (!hasFiles(e)) return;
   e.preventDefault();       // never let the browser open the file instead
   if (!$("app").hidden) addImages(e.dataTransfer.files);

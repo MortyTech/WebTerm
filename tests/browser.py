@@ -568,6 +568,19 @@ finally:
         inbox.mouse.move(g["x"] + 5, g["y"] + 8); inbox.mouse.down(); inbox.mouse.move(g["x"] + 90, g["y"] + 8, steps=4); inbox.mouse.up(); inbox.wait_for_timeout(200)
         got = [inbox.evaluate("!!active.sel?.done"), inbox.evaluate("active.marked")]
         check("outside the message box, our own selection", got == [True, ""], got)
+        # A drag that was given up must not stay on the screen, and Esc then must not reach the message.
+        over = "const d = new DataTransfer(); d.items.add(new File(['x'], 'a.png', { type: 'image/png' })); document.body.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: d }));"
+        sign = "document.querySelector('#screens').classList.contains('drop')"
+        inbox.locator(".screen:not(.hide)").click(position={"x": 60, "y": 60})
+        press(main + "+a", "Backspace"); inbox.keyboard.type("my draft"); inbox.wait_for_timeout(300)
+        got = [inbox.evaluate(f"(() => {{ {over} return {sign}; }})()")]
+        press("Escape"); got.append(inbox.evaluate(sign))
+        inbox.evaluate(f"(() => {{ {over} }})()"); inbox.wait_for_timeout(1100); got.append(inbox.evaluate(sign))
+        press("Escape"); got.append(box())
+        check("a drag that was given up goes away and keeps the message", got == [True, False, False, "my draft"], got)
+        press("Escape"); inbox.wait_for_timeout(1300)
+        got = [box(), inbox.inner_text("#toast"), inbox.is_visible("#toast")]
+        check("a cleared message: how to get it back", got == ["", "Message cleared. Press ↑ to get it back", True], got)
         ctx.close()
         app.tmux("kill-session", "-t", "=box")
         page.keyboard.type(f"clear; cat {demo}")

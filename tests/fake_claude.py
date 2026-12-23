@@ -2,7 +2,7 @@
 deletes the selection. Typing goes next to a selection, as in the real one."""
 import os, re, subprocess, sys, termios, tty
 
-text, at, mark, press = "", 0, None, 0
+text, at, mark, press, escapes = "", 0, None, 0, 0
 termios.tcgetattr(0)
 tty.setraw(0)
 sys.stdout.write("\x1b[?1049h\x1b[?1003h\x1b[?1006h")
@@ -12,6 +12,10 @@ while True:
     sys.stdout.write(f"\x1b[H\x1b[2Jan answer to copy\r\n{'─' * 60}\r\n❯ {shown}\r\n{'─' * 60}\r\n  footer\x1b[3;{at + 3}H")
     sys.stdout.flush()
     data = os.read(0, 4096).decode()
+    escapes = 0 if data.strip("\x1b") else escapes + len(data)      # tmux may send two at once
+    if escapes >= 2 or data == "\x03":
+        text, at, mark, escapes = "", 0, None, 0
+        continue
     for button, x, up, key in re.findall(r"\x1b\[<(\d+);(\d+);\d+([Mm])|(\x1b\[20[01]~|[^\x1b])", data):
         spot = max(0, min(len(text), int(x or 0) - 3))
         if button == "0" and up == "M":
