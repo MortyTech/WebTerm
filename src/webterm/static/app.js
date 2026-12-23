@@ -199,7 +199,6 @@ class Tab {
     // Anything that also writes in the field is sent from there, see phoneTyping.
     if (touch && (e.keyCode === 229 || e.isComposing || e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey)) return false;
     if (e.type === "keydown") this.keyDone?.();
-    if (e.type === "keydown" && !e.metaKey && !/^(Shift|Control|Alt|Meta)$/.test(e.key)) this.unselect();
     let seq = "";
     if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) seq = "\x1b\r";
     else if (/^Arrow(Left|Right)$/.test(e.key) && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -956,7 +955,7 @@ document.addEventListener("keydown", e => {
   // After selecting text the focus is on the page: pass typing to the terminal.
   if (document.activeElement !== document.body || !active || e.metaKey || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return;
   if (e.ctrlKey && e.key === "c" && !getSelection().isCollapsed) return;
-  e.preventDefault(); active.unselect(); getSelection().removeAllRanges(); active.term.focus();
+  e.preventDefault(); getSelection().removeAllRanges(); active.term.focus();
   if (e.key.length === 1 && !e.ctrlKey && !e.altKey) active.term.input(e.key);
   else active.term.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code, keyCode: e.keyCode, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
 }, true);
@@ -1038,7 +1037,7 @@ document.addEventListener("mousedown", e => {
   document.activeElement?.blur();
   const row = Math.floor((e.clientY - active.grid.getBoundingClientRect().top) / cell.h);
   drag = { tab: active, from: { v: Math.min(Math.max(row, 0), active.term.rows - 1), ...active.spot(e.clientX, e.clientY) }, x: e.clientX, y: e.clientY, block: e.altKey };
-  if (more) { drag.on = true; active.sel.done = false; active.extend(e.clientX, e.clientY); }
+  if (more) { drag.on = true; active.sel.done = active.sel.track.done = false; active.extend(e.clientX, e.clientY); }
 });
 document.addEventListener("mousemove", e => {
   if (!drag) return;
@@ -1054,7 +1053,7 @@ document.addEventListener("mousemove", e => {
 function endDrag() {
   const tab = drag?.tab, on = drag?.on;
   drag = null;
-  if (on && tab.sel) { tab.sel.text = tab.selected(); tab.sel.done = true; }
+  if (on && tab.sel) { tab.sel.text = tab.selected(); tab.sel.done = tab.sel.track.done = true; }
 }
 document.addEventListener("mouseup", e => {
   if (e.button) return;
@@ -1062,7 +1061,7 @@ document.addEventListener("mouseup", e => {
   const ends = !touch && active && !active.sel && nativeEnds(active);
   if (!ends) return;
   const s = active.select(ends[0], false);         // from here on it follows its text too
-  s.to = ends[1]; s.text = active.selected(); s.done = true;
+  s.to = ends[1]; s.text = active.selected(); s.done = s.track.done = true;
   getSelection().removeAllRanges(); active.paint();
 }, true);
 // On Windows and Linux, letting go of Alt would open the browser's menu.

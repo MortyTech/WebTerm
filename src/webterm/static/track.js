@@ -32,6 +32,10 @@ class Track {
   update(texts) {
     const old = this.last, count = texts.length, votes = new Map();
     this.last = texts;
+    // A selection can stay for hours: do not collect everything that is printed meanwhile.
+    if (this.done && this.lines.size > 4000) {
+      for (const v of [...this.lines.keys()]) if (!this.keep(v) && Math.abs(v - this.offset) > 1000) this.forget(v);
+    }
     if (count !== old.length) this.bottom = Math.min(count - 1, this.bottom + (this.known ? count - old.length : count));
     const changed = y => this.lost || texts[y] !== old[y];
     let all = 0, moved = 0, filled = 0;

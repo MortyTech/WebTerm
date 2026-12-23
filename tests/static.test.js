@@ -69,3 +69,9 @@ test("the position tmux shows is not part of the text", () => {
   t.update(["zero".padEnd(15) + "[1/9]", ...["one two three four", "b", "c"].map(s => s.padEnd(20))]);
   assert.equal(t.offset, -1); assert.equal(t.lines.get(-1).key, "zero");
 });
+test("a long wait does not collect everything, and the selection stays", () => {
+  const at = i => Array.from({ length: 10 }, (_, y) => `line ${i + y}`), t = new Track(at(0), () => null);
+  t.done = true; t.keep = v => v < 3;
+  for (let i = 5; i < 9000; i += 5) t.update(at(i));
+  assert.equal(t.offset, 8995); assert.ok(t.lines.size < 4100); assert.equal(t.lines.get(2).key, "line 2");
+});
