@@ -155,7 +155,14 @@ class Tab {
     if (!text) return;
     const n = document.createElement("div");
     n.className = "note"; n.setAttribute("role", "status"); n.textContent = text;
-    this.el.append(n);
+    this.grid.append(n); this.placeNote();
+    // It takes the place of tmux's status line, also when the size changes: so that line must not stay
+    // behind somewhere else. tmux draws everything again after connecting.
+    this.term.write(`\x18\x1b7\x1b[0m\x1b[${this.term.rows};1H\x1b[2K\x1b8`);
+  }
+  placeNote() {
+    const n = this.grid.querySelector(".note");
+    if (n) { n.style.top = (this.term.rows - 1) * cell.h + "px"; n.style.width = this.term.cols * cell.w + "px"; }
   }
   open() { return this.ws?.readyState === 1; }
   sendBytes(b) {
@@ -355,6 +362,7 @@ class Tab {
     store.set("grid", [cols, rows]);
     if (cols !== this.term.cols) this.unselect();
     if (cols !== this.term.cols || rows !== this.term.rows) { this.term.resize(cols, rows); this.size(); }
+    this.placeNote();
     this.keys = []; this.schedule();
     if (this.waiting) { this.waiting = false; this.connect(); }
   }

@@ -131,6 +131,7 @@ node --test tests/static.test.js
 python tests/browser.py         # needs playwright and Chromium
 python tests/notes.py           # the notes; also: firefox, webkit
 python tests/mac_keys.py        # the keys that move windows on a Mac
+python tests/reconnect.py       # the line about a lost connection
 python tests/screenshots.py docs   # draws the pictures above again
 ```
 
