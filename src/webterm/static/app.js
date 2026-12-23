@@ -5,6 +5,7 @@ const store = {
   set(k, v) { localStorage[k] = JSON.stringify(v); },
 };
 let theme = THEMES[0];
+let block = null;       // the rectangle selected with Alt or Option held
 let fontSize = store.get("size", 14), autoRtl = store.get("auto", true);
 let cell = { w: 8, h: 18 };
 let tabs = [], active = null, sessions = [];
@@ -214,6 +215,7 @@ class Tab {
   }
   size() { this.send({ t: "size", cols: this.term.cols, rows: this.term.rows }); }
   fit() {
+    clearBlock();
     this.grid.style.fontSize = fontSize + "px";
     this.grid.style.setProperty("--h", cell.h + "px");
     const cols = Math.max(20, Math.floor((this.el.clientWidth - 16) / cell.w));
@@ -225,7 +227,7 @@ class Tab {
   onMouseUp(e) {
     const down = this.down;
     this.down = null;
-    if (!getSelection().isCollapsed) return;
+    if (block || !getSelection().isCollapsed) return;
     if (down && linkKey(e)) {
       const url = this.linkAt(e);
       if (url) window.open(url, "_blank", "noopener,noreferrer");
@@ -276,6 +278,7 @@ class Tab {
   // pixels > 0 goes back in the output
   scrollBy(pixels, at) {
     this.wheel += pixels;
+    clearBlock();
     const g = this.grid.getBoundingClientRect();
     const col = Math.floor((at.clientX - g.left) / cell.w), row = Math.floor((at.clientY - g.top) / cell.h);
     if (this.wheelTimer) return;
@@ -374,6 +377,7 @@ class Tab {
       if (y === curY) key += "@" + curX;
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
+      if (block?.done && y >= block.top && y < block.bottom) clearBlock();    // the text under it changed
       this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
@@ -555,6 +559,7 @@ document.addEventListener("keydown", e => {
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
+  clearBlock();
   active = tab; tab.alert = null;
   for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
   tab.fit(); save(); drawTabs();
@@ -813,8 +818,11 @@ document.addEventListener("keydown", e => {
   }
   // After selecting text the focus is on the page: pass typing to the terminal.
   if (document.activeElement !== document.body || !active || e.metaKey || /^(Shift|Control|Alt|Meta)$/.test(e.key)) return;
-  if (e.ctrlKey && e.key === "c" && !getSelection().isCollapsed) return;
-  e.preventDefault(); getSelection().removeAllRanges(); active.term.focus();
+  if (e.ctrlKey && (e.key === "c" || e.code === "KeyC") && (block || !getSelection().isCollapsed)) {
+    if (block) { e.preventDefault(); copied = ""; copySelection(); }
+    return;
+  }
+  e.preventDefault(); clearBlock(); getSelection().removeAllRanges(); active.term.focus();
   if (e.key.length === 1 && !e.ctrlKey && !e.altKey) active.term.input(e.key);
   else active.term.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code, keyCode: e.keyCode, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
 }, true);
@@ -835,16 +843,16 @@ new ResizeObserver(() => { for (const t of tabs) t.fit(); }).observe($("screens"
 setInterval(() => { if (!$("app").hidden && !document.hidden) refresh().catch(() => {}); }, 5000);
 start().catch(showLogin);
 document.addEventListener("copy", e => {   // drop the blanks that pad every terminal row
-  if (document.activeElement?.closest("textarea,input") || getSelection().isCollapsed) return;
+  if (document.activeElement?.closest("textarea,input") || !block && getSelection().isCollapsed) return;
   e.preventDefault();
   e.clipboardData.setData("text/plain", selectedText());
 });
-const selectedText = () => getSelection().toString().replace(/[ \t]+$/gm, "");
+const selectedText = () => (block ? block.text : getSelection().toString()).replace(/[ \t]+$/gm, "");
 // Like iTerm: selecting text in the terminal also copies it.
 let copied = "";
 async function copySelection() {
-  const s = getSelection(), text = s.isCollapsed ? "" : selectedText();
-  if (!text.trim() || !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
+  const s = getSelection(), text = !block && s.isCollapsed ? "" : selectedText();
+  if (!text.trim() || !block && !s.anchorNode?.parentElement?.closest(".grid")) { copied = ""; return; }
   if (text === copied) return;
   copied = text;
   // Safari allows this only right inside the mouse event, so nothing may wait before it.
@@ -862,24 +870,64 @@ function letterAt(e) {
   const node = p ? p.offsetNode : r?.startContainer;
   return node && active.grid.contains(node) ? [node, p ? p.offset : r.startOffset] : null;
 }
+// With Alt (Option on a Mac) held, dragging selects a rectangle instead of whole lines.
+function clearBlock() { block?.el.remove(); block = null; }
+function drawBlock(x, y) {
+  const g = active.grid.getBoundingClientRect(), { cols, rows } = active.term;
+  const col = x => Math.min(Math.max(Math.round((x - g.left) / cell.w), 0), cols);
+  const row = y => Math.min(Math.max(Math.floor((y - g.top) / cell.h), 0), rows - 1);
+  const [left, right] = [col(drag.x), col(x)].sort((a, b) => a - b), [top, last] = [row(drag.y), row(y)].sort((a, b) => a - b);
+  if (!block) {
+    getSelection().removeAllRanges();
+    block = { el: document.createElement("div"), text: "" };
+    block.el.className = "block"; active.grid.append(block.el);
+  }
+  Object.assign(block, { left, right, top, bottom: last + 1 });
+  block.el.style.cssText = `left:${left * cell.w}px;top:${top * cell.h}px;width:${(right - left) * cell.w}px;height:${(last + 1 - top) * cell.h}px`;
+}
+// The letters seen inside the rectangle. Persian letters are not drawn in their own columns,
+// so the middle of each letter on the screen decides.
+function blockText() {
+  const g = active.grid.getBoundingClientRect(), from = g.left + block.left * cell.w, to = g.left + block.right * cell.w;
+  const range = document.createRange();
+  return active.rows.slice(block.top, block.bottom).map(row => {
+    let line = "", before = null;
+    for (const m of row.map || []) {
+      range.setStart(m.node, m.at); range.setEnd(m.node, m.at + m.len);
+      const q = range.getBoundingClientRect(), middle = (q.left + q.right) / 2;
+      if (middle <= from || middle >= to) { before = null; continue; }
+      // Blanks at the end of a Persian cell are not drawn: put them back.
+      if (before) line += " ".repeat(Math.max(0, m.x - before.x - before.w));
+      line += m.node.data.substr(m.at, m.len); before = m;
+    }
+    return line;
+  }).join("\n");
+}
 document.addEventListener("mousedown", e => {
   drag = null;
+  if (!e.button) clearBlock();
   if (touch || !active || e.button || e.detail !== 1 || e.shiftKey || !e.target.closest?.(".screen")) return;
   const from = letterAt(e);
-  if (!from) return;
+  if (!from && !e.altKey) return;
   e.preventDefault();
   getSelection().removeAllRanges();
   document.activeElement?.blur();
-  drag = { from, x: e.clientX, y: e.clientY };
+  drag = { from, x: e.clientX, y: e.clientY, block: e.altKey };
 });
 document.addEventListener("mousemove", e => {
   if (!drag) return;
   if (!(e.buttons & 1)) { drag = null; return; }
   if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  if (drag.block ||= e.altKey) { drag.on = true; return drawBlock(e.clientX, e.clientY); }
   const to = drag.from[0].isConnected && letterAt(e);
   if (to) { drag.on = true; getSelection().setBaseAndExtent(...drag.from, ...to); }
 });
-document.addEventListener("mouseup", () => { drag = null; }, true);
+document.addEventListener("mouseup", () => {
+  drag = null;
+  if (block && !block.done) { block.text = blockText(); block.done = true; }
+}, true);
+// On Windows and Linux, letting go of Alt would open the browser's menu.
+document.addEventListener("keyup", e => { if (e.key === "Alt" && block) e.preventDefault(); }, true);
 let selecting = false, selectTimer;
 document.addEventListener("mousedown", e => { selecting = e.button === 0 && !!e.target.closest?.(".grid,.screen"); if (selecting) copied = ""; }, true);
 document.addEventListener("mouseup", e => { if (selecting && e.button === 0) { selecting = false; copySelection(); } }, true);
