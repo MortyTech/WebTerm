@@ -52,9 +52,13 @@ def check_password(password, stored):
     return hmac.compare_digest(hash_password(password, bytes.fromhex(stored.split(":")[0])), stored)
 
 
-def loopback(name):
-    """The local IP behind a name. The page is a full shell without HTTPS, so other
-    devices may only reach it through an HTTPS proxy or an SSH tunnel."""
+def listen_ip(name):
+    """The IP to listen on. The page is a full shell without HTTPS, so other devices can only
+    reach it when an IP was asked for in so many words: 0.0.0.0, or one address of this device."""
+    try:
+        return str(ipaddress.IPv4Address(name))
+    except ValueError:
+        pass
     if name == "localhost" or name.endswith(".localhost"):
         return "127.0.0.1"
     try:
@@ -62,7 +66,7 @@ def loopback(name):
     except (OSError, UnicodeError):
         raise ConfigError(f"Can't find the address {name}")
     if not all(ipaddress.ip_address(ip.split("%")[0]).is_loopback for ip in ips):
-        raise ConfigError(f"{name} is not on this device. Use localhost, 127.0.0.1 or a name that points to it.")
+        raise ConfigError(f"{name} is not on this device. Use localhost, or an IP: 0.0.0.0 lets other devices connect.")
     return sorted(ips)[0]
 
 
@@ -70,9 +74,28 @@ def parse_address(text):
     name, _, port = text.strip().removeprefix("http://").rstrip("/").rpartition(":")
     if not port.isdigit() or not 1024 <= int(port) <= 65535 or not re.fullmatch(r"[A-Za-z0-9.-]+", name):
         raise ConfigError("Write the address as name:port, for example localhost:7443 (port 1024 to 65535)")
-    loopback(name)
+    listen_ip(name)
     return name.lower(), int(port)
 
 
+def is_open(config):
+    """Can other devices connect?"""
+    return not ipaddress.ip_address(listen_ip(config["host"]).split("%")[0]).is_loopback
+
+
 def url(config):
-    return f"http://{config['host']}:{config['port']}"
+    """The address for a browser on this device."""
+    return f"http://{'localhost' if config['host'] == '0.0.0.0' else config['host']}:{config['port']}"
+
+
+def outside_url(config):
+    """The address for other devices."""
+    host = config["host"]
+    if host == "0.0.0.0":
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.connect(("192.0.2.1", 9))      # sends nothing, only picks the network
+                host = s.getsockname()[0]
+            except OSError:
+                host = "IP-OF-THIS-DEVICE"
+    return f"http://{host}:{config['port']}"

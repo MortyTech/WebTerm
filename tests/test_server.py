@@ -159,9 +159,45 @@ def test_restore_after_reboot(app, tmp_path):
     assert sorted(panes) == sorted([f"یک {os.path.realpath(work)}", "یک /"])
 
 
+@pytest.mark.parametrize("address", ["localhost", "0.0.0.0"])
+def test_other_devices_connect_only_when_asked(tmp_path, address):
+    a = App(tmp_path / "home")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+        except OSError:
+            pytest.skip("no network")
+        ip = s.getsockname()[0]
+    a.cli("password", input=PASSWORD + "\n")
+    p = subprocess.Popen([sys.executable, "-m", "webterm", "--listen", f"{address}:{a.port}"], env=a.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    try:
+        said = p.stdout.readline() + (p.stdout.readline() if address == "0.0.0.0" else "")
+        assert f"http://localhost:{a.port}" in said and (f"http://{ip}:{a.port}" in said) == (address == "0.0.0.0")
+        for _ in range(100):
+            try:
+                a.call("GET", "/")
+                break
+            except OSError:
+                time.sleep(0.1)
+        c = http.client.HTTPConnection(ip, a.port, timeout=5)
+        if address == "localhost":
+            with pytest.raises(OSError):
+                c.request("GET", "/")
+            return
+        for origin, status in ((f"http://{ip}:{a.port}", 200), ("http://evil.example", 403)):
+            c.request("POST", "/api/login", json.dumps({"password": PASSWORD}), {"Origin": origin})
+            r = c.getresponse()
+            r.read()
+            assert r.status == status
+    finally:
+        p.terminate()
+        p.wait()
+
+
 def test_command_line(tmp_path):
     a = App(tmp_path / "home")
-    assert "not on this device" in a.cli("--listen", "0.0.0.0:8080").stderr
+    assert "not on this device" in a.cli("--listen", "example.com:8080").stderr
+    assert "password" in a.cli("--listen", "0.0.0.0:8080", input="").stderr.lower()        # never open without one
     assert "name:port" in a.cli("--listen", "nonsense").stderr
     assert "at least 12" in a.cli("password", input="short\n").stderr
     assert not (a.home / "config.json").exists()

@@ -53,7 +53,7 @@ def prepare(args):
         config["host"], config["port"] = settings.parse_address(args.listen)
     if args.behind_https is not None:
         config["scheme"] = "https" if args.behind_https else "http"
-    settings.loopback(config["host"])
+    settings.listen_ip(config["host"])
     if not config["password"]:
         config["password"] = ask_password()
     if config != before:
@@ -65,6 +65,11 @@ def open_browser(address):
     for tool in ("termux-open-url", "open", "xdg-open"):
         if shutil.which(tool):
             return subprocess.Popen([tool, address], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def tell_outside(config):
+    if settings.is_open(config) and config["scheme"] == "http":
+        print(f"Other devices can connect: {settings.outside_url(config)}   (not encrypted: only for networks you trust)", flush=True)
 
 
 def run(args):
@@ -80,9 +85,10 @@ def run(args):
         print("Restoring the sessions failed:", repr(e), flush=True)
     address = settings.url(config)
     print(f"WebTerm: {address}   (Ctrl+C stops it, your sessions keep running)", flush=True)
+    tell_outside(config)
     if args.open:
         open_browser(address)
-    uvicorn.run(server.make_app(config), host=settings.loopback(config["host"]), port=config["port"],
+    uvicorn.run(server.make_app(config), host=settings.listen_ip(config["host"]), port=config["port"],
                 log_level="warning", access_log=False, server_header=False, proxy_headers=False,
                 ws_ping_interval=25, ws_ping_timeout=25, ws_max_size=4 * 1024 * 1024, timeout_graceful_shutdown=2)
 
@@ -151,6 +157,7 @@ WantedBy={"multi-user.target" if os.getuid() == 0 else "default.target"}
     else:
         raise ConfigError("No service manager found. Start it yourself with: webterm")
     print(f"WebTerm runs now and starts by itself: {settings.url(config)}")
+    tell_outside(config)
 
 
 def uninstall(args):

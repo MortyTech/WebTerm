@@ -82,6 +82,7 @@ pip install --force-reinstall --no-deps https://github.com/MortyTech/WebTerm/arc
 | `webterm` | Start it here. `Ctrl+C` stops WebTerm, not your sessions. |
 | `webterm --open` | Also open the browser |
 | `webterm --listen localhost:9000` | Use another address on this device (remembered) |
+| `webterm --listen 0.0.0.0:9000` | Also let other devices connect; read [this](#open-it-from-another-device) first |
 | `webterm install` | Start now and at every boot or login (systemd, launchd or Termux:Boot) |
 | `webterm uninstall` | Undo that |
 | `webterm password` | Change the password |
@@ -98,9 +99,10 @@ Settings, images and the list of sessions are in `~/.webterm`.
 
 ## Open it from another device
 
-WebTerm is a full shell on your machine, so it only listens on the device itself. To reach it from elsewhere, use one of these:
+WebTerm is a full shell on your machine, so it only listens on the device itself unless you say otherwise. To reach it from elsewhere, use one of these:
 
 - **SSH tunnel:** `ssh -L 7443:localhost:7443 you@server`, then open <http://localhost:7443>.
+- **Directly, in a network you trust** such as your VPN: `webterm --listen 0.0.0.0:7443` accepts connections on every address of the device; give one IP instead of `0.0.0.0` to use only that one. This is plain HTTP: your password and everything you type can be read on the way, so don't use it on the open internet. Browsers also allow notifications and the Paste key only over HTTPS. `webterm --listen localhost:7443` closes it again.
 - **HTTPS proxy:** start it once with `webterm --behind-https` and put nginx, Caddy or similar in front. Limit who can connect, for example to your VPN address.
 
 ```nginx
