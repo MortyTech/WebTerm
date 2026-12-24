@@ -1,6 +1,7 @@
 """Settings in ~/.webterm (or $WEBTERM_HOME)."""
 import hashlib, hmac, ipaddress, json, os, re, secrets, socket, sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HOME = Path(os.environ.get("WEBTERM_HOME") or Path.home() / ".webterm")
 CONFIG = HOME / "config.json"
@@ -81,6 +82,28 @@ def parse_address(text):
 def is_open(config):
     """Can other devices connect?"""
     return not ipaddress.ip_address(listen_ip(config["host"]).split("%")[0]).is_loopback
+
+
+def needs_login(config):
+    return config.get("login", True)
+
+
+def own_name(host, config):
+    """Without a password, is this Host header really ours? Any website can point a name of its own
+    at this device and would then pass the Origin check, so only names it can't have are accepted."""
+    try:
+        parts = urlsplit("//" + (host or ""))
+        name, port = parts.hostname or "", parts.port
+    except ValueError:
+        return False
+    if name in ("localhost", config["host"]) or name.endswith(".localhost"):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        # The name of an HTTPS proxy is not known here, but it does not come with our own port.
+        return config["scheme"] == "https" and bool(name) and port != config["port"]
 
 
 def url(config):

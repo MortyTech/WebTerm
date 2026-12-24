@@ -53,8 +53,12 @@ def prepare(args):
         config["host"], config["port"] = settings.parse_address(args.listen)
     if args.behind_https is not None:
         config["scheme"] = "https" if args.behind_https else "http"
+    if args.password is not None:
+        config["login"] = args.password
     settings.listen_ip(config["host"])
-    if not config["password"]:
+    if args.listen and settings.is_open(config) and not settings.needs_login(config) and args.password is None:
+        raise ConfigError("WebTerm is set to ask for no password. Add --password, or --no-password if every device may use it.")
+    if settings.needs_login(config) and not config["password"]:
         config["password"] = ask_password()
     if config != before:
         settings.save(config)
@@ -72,6 +76,13 @@ def tell_outside(config):
         print(f"Other devices can connect: {settings.outside_url(config)}   (not encrypted: only for networks you trust)", flush=True)
 
 
+def tell_no_password(config):
+    if settings.needs_login(config):
+        return
+    who = "Everyone who can reach this address" if settings.is_open(config) or config["scheme"] == "https" else "Every user and program on this device"
+    print(f"No password: {who} can run commands as {getpass.getuser()}. Undo with --password", flush=True)
+
+
 def run(args):
     import uvicorn
     from . import server, sessions
@@ -86,6 +97,7 @@ def run(args):
     address = settings.url(config)
     print(f"WebTerm: {address}   (Ctrl+C stops it, your sessions keep running)", flush=True)
     tell_outside(config)
+    tell_no_password(config)
     if args.open:
         open_browser(address)
     uvicorn.run(server.make_app(config), host=settings.listen_ip(config["host"]), port=config["port"],
@@ -95,7 +107,7 @@ def run(args):
 
 def password(args):
     config = settings.load()
-    config["password"] = ask_password()
+    config["password"], config["login"] = ask_password(), True
     settings.save(config)
     print("Saved. Restart WebTerm to use it.")
 
@@ -158,6 +170,7 @@ WantedBy={"multi-user.target" if os.getuid() == 0 else "default.target"}
         raise ConfigError("No service manager found. Start it yourself with: webterm")
     print(f"WebTerm runs now and starts by itself: {settings.url(config)}")
     tell_outside(config)
+    tell_no_password(config)
 
 
 def uninstall(args):
@@ -181,6 +194,8 @@ def main():
     options.add_argument("--listen", metavar="NAME:PORT", help="address on this device (remembered; default localhost:7443)")
     options.add_argument("--behind-https", action=argparse.BooleanOptionalAction, default=None,
                          help="the page is opened through an HTTPS proxy such as nginx or Caddy (remembered)")
+    options.add_argument("--password", action=argparse.BooleanOptionalAction, default=None,
+                         help="ask for the password, or let everyone in who can reach the page (remembered; default: ask)")
     commands = parser.add_subparsers(dest="command", metavar="command")
     p = commands.add_parser("run", parents=[options], help="start WebTerm (the default)")
     p.add_argument("--open", action="store_true", help="also open the browser")

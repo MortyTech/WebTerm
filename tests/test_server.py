@@ -194,6 +194,56 @@ def test_other_devices_connect_only_when_asked(tmp_path, address):
         p.wait()
 
 
+def test_without_a_password(tmp_path):
+    a = App(tmp_path / "home")
+    p = subprocess.Popen([sys.executable, "-m", "webterm", "--no-password", "--listen", f"localhost:{a.port}"], env=a.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    try:
+        p.stdout.readline()
+        assert "No password" in p.stdout.readline()
+        for _ in range(100):
+            try:
+                a.call("GET", "/")
+                break
+            except OSError:
+                time.sleep(0.1)
+        assert b'<button id="logout" hidden>' in a.call("GET", "/")[1]
+        assert a.call("GET", "/api/sessions")[0] == 200
+        status, data, _ = a.call("POST", "/api/sessions", {"action": "new", "name": "free"})
+        assert status == 200
+        sid = a.tmux("list-sessions", "-F", "#{session_id}").strip()
+        with a.terminal(sid) as ws:
+            read_until(ws, "$ ")
+            ws.send(b"echo o''k-free\r")
+            assert "ok-free" in read_until(ws, "ok-free")
+        assert a.call("POST", "/api/sessions", {}, origin="http://evil.example")[0] == 403
+        with pytest.raises(InvalidStatus):
+            a.terminal(sid, origin="http://evil.example")
+        for host, status in ((f"evil.example:{a.port}", 403), (f"127.0.0.1:{a.port}", 200)):     # a website's name that points here
+            c = http.client.HTTPConnection("127.0.0.1", a.port, timeout=5)
+            c.request("GET", "/api/notes", headers={"Host": host, "Origin": f"http://{host}"})
+            assert c.getresponse().status == status
+    finally:
+        p.terminate()
+        p.wait()
+        a.tmux("kill-server")
+    assert "--no-password" in a.cli("--listen", f"0.0.0.0:{a.port}").stderr       # not opened to others by accident
+    assert json.loads((a.home / "config.json").read_text())["host"] == "localhost"
+    assert a.cli("password", input=PASSWORD + "\n").returncode == 0
+    a.start()
+    try:
+        assert a.call("GET", "/api/sessions")[0] == 401
+    finally:
+        a.stop()
+
+
+@pytest.mark.parametrize("scheme, host, ok", [
+    ("http", "localhost:7443", True), ("http", "[::1]:7443", True), ("http", "10.0.0.5:7443", True), ("http", "evil.example:7443", False),
+    ("http", "evil.example", False), ("http", "", False), ("http", "a:b:c", False), ("https", "terminal.example.com", True), ("https", "evil.example:7443", False)])
+def test_own_name(scheme, host, ok):
+    from webterm.config import own_name
+    assert own_name(host, {"scheme": scheme, "host": "localhost", "port": 7443}) == ok
+
+
 def test_command_line(tmp_path):
     a = App(tmp_path / "home")
     assert "not on this device" in a.cli("--listen", "example.com:8080").stderr

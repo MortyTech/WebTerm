@@ -83,9 +83,12 @@ pip install --force-reinstall --no-deps https://github.com/MortyTech/WebTerm/arc
 | `webterm --open` | Also open the browser |
 | `webterm --listen localhost:9000` | Use another address on this device (remembered) |
 | `webterm --listen 0.0.0.0:9000` | Also let other devices connect; read [this](#open-it-from-another-device) first |
+| `webterm --no-password` | Don't ask for a password (remembered); `--password` asks again |
 | `webterm install` | Start now and at every boot or login (systemd, launchd or Termux:Boot) |
 | `webterm uninstall` | Undo that |
 | `webterm password` | Change the password |
+
+`webterm install` takes the same options, for example `webterm install --no-password`. Without a password, everyone who can reach the page can run commands as you: every user of this device, and with `--listen 0.0.0.0` or a proxy also other devices. Open it by its IP or as `localhost` then; other names are refused, except through `--behind-https`, so that no website can reach your terminal.
 
 To end a session for good, choose **End** in the `+` menu or type `exit` in it. It is forgotten after about two minutes and does not come back after a reboot. The `×` on a tab only closes the tab.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import HTTPConnection
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocketDisconnect
@@ -51,8 +51,11 @@ def digest(token):
 class Guard:
     """Checks where a request comes from and the login, before anything else runs."""
 
-    def __init__(self, app, scheme):
-        self.app, self.scheme = app, scheme
+    def __init__(self, app, config):
+        self.app, self.config, self.scheme = app, config, config["scheme"]
+
+    def logged_in(self, c):
+        return not settings.needs_login(self.config) or logins.get(digest(c.cookies.get(COOKIE)), 0) > time.time()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
@@ -61,7 +64,9 @@ class Guard:
         problem = None
         if (ws or scope["method"] not in ("GET", "HEAD")) and c.headers.get("origin") != f"{self.scheme}://{c.headers.get('host')}":
             problem = JSONResponse({"error": "Bad origin"}, 403)
-        elif not (path in ("/", "/api/login") or path.startswith("/static/")) and logins.get(digest(c.cookies.get(COOKIE)), 0) <= time.time():
+        elif not settings.needs_login(self.config) and not settings.own_name(c.headers.get("host"), self.config):
+            problem = JSONResponse({"error": "Without a password, open WebTerm by its IP or as localhost"}, 403)
+        elif not (path in ("/", "/api/login") or path.startswith("/static/")) and not self.logged_in(c):
             problem = JSONResponse({"error": "Login required"}, 401)
         if problem and ws:
             await receive()
@@ -105,7 +110,10 @@ async def tmux_version():
 
 
 async def index(request):
-    return FileResponse(STATIC / "index.html")
+    if settings.needs_login(request.app.state.config):
+        return FileResponse(STATIC / "index.html")
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(page.replace('<button id="logout">', '<button id="logout" hidden>'))
 
 
 async def login(request):
@@ -503,5 +511,5 @@ def make_app(config):
         Mount("/static", StaticFiles(directory=STATIC)),
     ])
     app.state.config = config
-    app.add_middleware(Guard, scheme=config["scheme"])
+    app.add_middleware(Guard, config=config)
     return app
