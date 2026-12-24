@@ -595,6 +595,17 @@ finally:
         menu("پروژه"); pinned.click("#colors [title='Color 1']"); got.append(pinned.evaluate("!!colors['پروژه']"))
         menu("پروژه"); pinned.click("#colors >> text=Unpin"); got.append(pinned.locator(".x.pin").count())
         check("rename keeps the pin, color and unpin work", got == [["renamed", "server"], 1, ["پروژه", "server"], True, 0], got)
+        # More tabs than fit: the wheel of a mouse over them moves them, also after they are drawn again.
+        pinned.set_viewport_size({"width": 260, "height": 520}); pinned.wait_for_timeout(300)
+        at = lambda: pinned.evaluate("Math.round($('tabs').scrollLeft)")
+        most = pinned.evaluate("$('tabs').scrollWidth - $('tabs').clientWidth")
+        pinned.evaluate("$('tabs').scrollLeft = 0")
+        q = pinned.locator("#tabs").bounding_box(); pinned.mouse.move(q["x"] + 40, q["y"] + 18)
+        got = [at()]
+        for x, y in ((0, 4), (0, 1000), (0, -1000), (30, 0)):
+            pinned.mouse.wheel(x, y); pinned.wait_for_timeout(300); got.append(at())
+        pinned.evaluate("drawTabs()"); got.append(at())
+        check("the mouse wheel moves the tabs", most > 80 and got == [0, 80, most, 0, 30, 30], (got, most))
         pinned.close()
         # The message box of Claude Code: its own selection, which can be deleted and replaced.
         fake = Path(__file__).with_name("fake_claude.py")

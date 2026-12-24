@@ -39,7 +39,7 @@ The notebook button opens one simple page for your own notes. It saves while you
 
 ## A good terminal for everything else
 
-- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; right-click to rename or color one
+- **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; turn the mouse wheel over them when they don't all fit; right-click to rename or color one
 - **Pinned tabs** stay first and never move, and can't be closed by accident
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each

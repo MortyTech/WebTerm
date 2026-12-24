@@ -979,6 +979,17 @@ function clickTab(t, e) {
   lastClick = twice ? {} : { tab: t, at: e.timeStamp };
   if (twice) rename(t); else select(t);
 }
+// A mouse has no sideways wheel: over the tabs its wheel moves them. A sideways swipe is left to the browser.
+let tabsWheelAt = 0;
+$("tabs").addEventListener("wheel", e => {
+  const el = $("tabs");
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+  e.preventDefault();
+  // Slow turns send only a few pixels: every new move goes at least a part of a tab.
+  const size = Math.abs(e.deltaY) * (e.deltaMode ? 40 : 2), now = performance.now();
+  el.scrollLeft += Math.sign(e.deltaY) * (now - tabsWheelAt > 120 ? Math.max(size, 80) : size);
+  tabsWheelAt = now;
+}, { passive: false });
 function drawTabs() {
   if (dragged) return;      // redrawn when the drag ends
   $("tabs").replaceChildren(...tabs.map((t, i) => {
