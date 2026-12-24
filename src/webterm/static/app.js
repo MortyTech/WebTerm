@@ -898,7 +898,7 @@ const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
 // The notes take the place of the terminal until a tab, the button or Esc brings it back.
 // Or they float in a small window over it, on every tab, with their own text size and opacity.
 let noting = false;      // they have the whole place
-const float = { on: false, open: false, x: 1e6, y: 12, w: 340, h: 260, size: 11, opacity: 85, ...store.get("float", {}) };
+const float = { on: false, open: false, x: 1e6, y: 12, w: 340, h: 260, size: 11, opacity: 85, color: "", ...store.get("float", {}) };
 const keepFloat = () => store.set("float", float);
 const notes = new Notes($("note-text"), { rtl: () => autoRtl, store, message: toast, status: text => { $("note-status").textContent = text; } });
 function fitNotes() {
@@ -910,10 +910,35 @@ function fitNotes() {
   const px = (key, n) => { s[key] = float.on ? n + "px" : ""; };
   px("width", w); px("height", h);
   px("left", Math.max(0, Math.min(float.x, room.clientWidth - w - 12))); px("top", Math.max(0, Math.min(float.y, room.clientHeight - h)));
+  paintNotes();
   s.setProperty("--opacity", float.opacity / 100); $("note-opacity").value = float.opacity;
   const b = $("note-float"), label = float.on ? "Back to the whole page" : "Keep on top, in a small window";
   b.innerHTML = float.on ? "⤢" : PIN; b.title = label; b.setAttribute("aria-label", label);
   notes.editor.repaint();
+}
+// Like a sticky note: the whole window gets the color, and its text and buttons one that is easy to read on it.
+let painted = [];
+function paintNotes() {
+  const s = $("notes").style, c = float.on && float.color;
+  for (const k of painted) s.removeProperty(k);
+  painted = []; s.colorScheme = "";
+  if (!c) return;
+  const light = contrast("#000000", c) > contrast("#ffffff", c), ink = light ? "#1a1a1a" : "#ffffff";
+  const all = { ...pageColors({ bg: c, fg: ink, accent: ink, light, min: 4.5 }), "--select": mix(c, light ? "#000000" : "#ffffff", .25), "--select-blend": light ? "darken" : "lighten" };
+  for (const [k, v] of Object.entries(all)) s.setProperty(k, v);
+  painted = Object.keys(all); s.colorScheme = light ? "light" : "dark";
+}
+function pickNoteColor(x, y) {
+  const row = document.createElement("div"), box = $("colors");
+  row.className = "swatches";
+  row.append(...["", ...COLORS].map((c, i) => {
+    const b = button("", c ? "Color " + i : "Color of the page", () => { float.color = c; keepFloat(); fitNotes(); box.hidePopover(); });
+    b.style.background = c || theme.bg; b.setAttribute("aria-pressed", c === float.color);
+    return b;
+  }));
+  box.replaceChildren(row); box.showPopover();
+  box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + "px";
+  box.style.top = Math.max(8, Math.min(y + 12, innerHeight - box.offsetHeight - 8)) + "px";
 }
 // on: open or closed. floating: in the small window or on the whole page.
 async function showNotes(on, floating = float.on, focus = true) {
@@ -938,14 +963,16 @@ $("notes").addEventListener("keydown", e => {
   if (float.on) active?.term.focus(); else closeNotes();       // the small window stays
 });
 $("note-page").addEventListener("click", e => { if (e.target === $("note-page")) $("note-text").focus(); });
-// Move the window by its bar, change its size at every side and corner.
+// Move the window by its bar, change its size at every side and corner. A click there without a move opens the colors.
 function dragNotes(el, side) {
   el.addEventListener("pointerdown", e => {
     if (!float.on || e.button || e.target !== el && e.target !== $("note-title")) return;
     e.preventDefault(); el.setPointerCapture(e.pointerId);
     const n = $("notes"), from = { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight }, room = $("screens");
     const within = (v, low, high) => Math.max(low, Math.min(Math.max(low, high), v));
+    let moved = false;
     const move = m => {
+      if (!(moved ||= Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 3)) return;
       const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY, right = from.x + from.w, bottom = from.y + from.h;
       if (!side) { float.x = within(from.x + dx, 0, room.clientWidth - from.w - 12); float.y = within(from.y + dy, 0, room.clientHeight - from.h); }
       if (side.includes("e")) { float.x = from.x; float.w = within(from.w + dx, 200, room.clientWidth - from.x - 12); }
@@ -954,8 +981,9 @@ function dragNotes(el, side) {
       if (side.includes("n")) { float.y = within(from.y + dy, 0, bottom - 90); float.h = bottom - float.y; }
       fitNotes();
     };
-    const end = () => { el.removeEventListener("pointermove", move); keepFloat(); };
-    el.addEventListener("pointermove", move); el.addEventListener("lostpointercapture", end, { once: true });
+    const up = u => { if (!moved) pickNoteColor(u.clientX, u.clientY); };
+    const end = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); keepFloat(); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("lostpointercapture", end, { once: true });
   });
 }
 dragNotes($("note-bar"), "");

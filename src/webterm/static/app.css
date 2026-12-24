@@ -68,7 +68,7 @@ header button[aria-pressed=true]{color:var(--accent)}
 #colors .swatches{display:flex;gap:6px;padding:8px 4px 2px}
 #colors .item{display:block;width:100%;text-align:start;color:var(--fg)}
 #colors .swatches button{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid var(--line)}
-#colors .swatches button:hover{border-color:var(--fg)}
+#colors .swatches button:is(:hover,[aria-pressed=true]){border-color:var(--fg)}
 #screens.drop::after{content:"Drop the image to add it";position:absolute;inset:8px;display:grid;place-items:center;font-size:20px;background:var(--bg);border:2px dashed var(--accent);border-radius:10px}
 .screen.link .grid{cursor:pointer}
 #toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
@@ -131,7 +131,7 @@ html,body{overscroll-behavior:none}
 #notes:not(.float) #note-text{padding-right:60px}      /* room for the pin */
 #notes:not(.float) :is(#note-title,#note-tools,#note-close){display:none}
 /* The notes in a small window over the terminal. It is solid while you write in it. */
-#notes.float{inset:auto;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0006;opacity:var(--opacity)}
+#notes.float{inset:auto;color:var(--fg);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0006;opacity:var(--opacity)}
 #notes.float:has(#note-text:focus){opacity:1}
 #notes.float #note-bar{position:static;flex:none;display:flex;align-items:center;gap:2px;height:28px;padding:0 4px 0 10px;background:var(--bar);border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
 #notes.float #note-bar button{padding:1px 6px;font-size:12px;background:none}
