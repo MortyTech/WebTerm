@@ -58,6 +58,16 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
     g.evaluate("window.fetch0=fetch; window.fetch=()=>Promise.reject(1); 0"); g.focus("#note-text"); g.keyboard.type("OFFLINE"); g.wait_for_timeout(900); st=g.inner_text("#note-status"); q.keyboard.type("OTHER"); q.wait_for_timeout(900); g.reload(); g.wait_for_timeout(1200); g.click("#note"); g.wait_for_timeout(1500)
     ok("nothing is lost",all(w in T() for w in("OFFLINE","OTHER")) and "Not saved" in st,[T(),st])
     g.click(".tab .name"); g.wait_for_timeout(200); ok("a tab brings the terminal back",g.is_hidden("#notes"))
+    # In a small window over the terminal: move, size, text size, opacity, color; all of it is remembered.
+    box=lambda:[round(v) for v in g.locator("#notes").bounding_box().values()]; css=lambda q,k:g.evaluate("([q,k]) => getComputedStyle(document.querySelector(q))[k]",[q,k])
+    def drag(x,y,dx,dy): g.mouse.move(x,y); g.mouse.down(); g.mouse.move(x+dx,y+dy,steps=5); g.mouse.up(); g.wait_for_timeout(150); return box()
+    g.click("#note"); g.wait_for_timeout(200); dark=css("#note-page","backgroundColor"); g.click("#note-float"); g.wait_for_timeout(200); a=box()
+    K("Escape"); g.keyboard.type(" float"); g.wait_for_timeout(400); ok("the small window stays, the terminal gets the keys",g.is_visible("#notes") and "float" in app.tmux("capture-pane","-p","-t","=server:") and "float" not in T())
+    c=drag(a[0]+20,a[1]+14,-200,60); e=drag(c[0]+c[2],c[1]+c[3],50,40); ok("it moves and grows",c==[a[0]-200,a[1]+60,a[2],a[3]] and e==[c[0],c[1],c[2]+50,c[3]+40],[a,c,e])
+    g.mouse.move(e[0]+60,e[1]+100); g.click("#note-smaller"); g.locator("#note-opacity").fill("60"); ok("own text size and opacity",css("#note-text","fontSize")=="10px" and css("#notes","opacity")=="0.6",[css("#note-text","fontSize"),css("#notes","opacity")])
+    g.mouse.click(e[0]+20,e[1]+14); g.click("#colors [title='Color 3']"); ok("a click on the bar colors it",css("#note-page","backgroundColor")=="rgb(227, 211, 65)" and box()==e,css("#note-page","backgroundColor"))
+    g.reload(); g.wait_for_timeout(1200); ok("all remembered",box()==e and css("#note-page","backgroundColor")=="rgb(227, 211, 65)" and css("#notes","opacity")=="0.6",box())
+    g.click("#note-float"); g.wait_for_timeout(200); ok("back to the whole page",css("#note-page","backgroundColor")==dark and css("#notes","opacity")=="1" and box()[2]==1000,box()); g.click("#note"); g.wait_for_timeout(200)
     if eng == "chromium":        # an input method, like the keyboard of a phone
         g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); g.keyboard.type("one"); K("Enter")
         cdp = ctx.new_cdp_session(g)
