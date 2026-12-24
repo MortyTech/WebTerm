@@ -273,6 +273,27 @@ while True:
 '''
 
 
+# A Mac shows the name of the program file, whatever it calls itself. So there the fake needs a file named claude.
+LAUNCHER = r'''
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+int main(int n, char **args) {
+    pid_t pid;
+    if (n < 2 || posix_spawn(&pid, args[1], 0, 0, args + 1, environ)) return 1;
+    return waitpid(pid, 0, 0) < 0;
+}
+'''
+
+
+def named_claude(folder):
+    """The start of a shell command that runs a program under the name claude."""
+    if sys.platform != "darwin":
+        return "exec -a claude"
+    subprocess.run(["cc", "-x", "c", "-", "-o", str(folder / "claude")], input=LAUNCHER, text=True, check=True)
+    return f"exec {folder / 'claude'}"
+
+
 @pytest.mark.parametrize("draft, more, done, sent, left", [
     ("", "", True, "/rename نام new\n", "Try this"),
     ("half a message", "", True, "/rename نام new\n", "half a message"),
@@ -285,7 +306,7 @@ def test_claude_gets_the_name_of_the_tab(app, tmp_path, draft, more, done, sent,
     program.write_text(CLAUDE), got.write_text("")
     mode = "menu" if more == "menu" else ""
     app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "old", "-x", "100", "-y", "24",
-             f"GOT='{got}' LANG=C.UTF-8 exec bash -c \"exec -a claude {sys.executable} {program} '{draft}' {mode}\"")
+             f"GOT='{got}' LANG=C.UTF-8 exec bash -c \"{named_claude(tmp_path)} {sys.executable} {program} '{draft}' {mode}\"")
     time.sleep(1)
     if more and not mode:
         app.tmux("send-keys", "-t", "old", "-l", more)
