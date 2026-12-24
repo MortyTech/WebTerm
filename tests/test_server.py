@@ -246,6 +246,7 @@ def test_own_name(scheme, host, ok):
 
 def test_command_line(tmp_path):
     a = App(tmp_path / "home")
+    assert all(option in a.cli("--help").stdout for option in ("--listen", "--behind-https", "--no-password"))
     assert "not on this device" in a.cli("--listen", "example.com:8080").stderr
     assert "password" in a.cli("--listen", "0.0.0.0:8080", input="").stderr.lower()        # never open without one
     assert "name:port" in a.cli("--listen", "nonsense").stderr

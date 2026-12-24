@@ -196,6 +196,9 @@ def main():
                          help="the page is opened through an HTTPS proxy such as nginx or Caddy (remembered)")
     options.add_argument("--password", action=argparse.BooleanOptionalAction, default=None,
                          help="ask for the password, or let everyone in who can reach the page (remembered; default: ask)")
+    # The options belong to run and install; show them in the main help too.
+    parser.formatter_class = argparse.RawDescriptionHelpFormatter
+    parser.epilog = "options for run and install:\n" + options.format_help().partition("options:\n")[2]
     commands = parser.add_subparsers(dest="command", metavar="command")
     p = commands.add_parser("run", parents=[options], help="start WebTerm (the default)")
     p.add_argument("--open", action="store_true", help="also open the browser")

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "webterm-tmux"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Claude Code in your browser: a web terminal for tmux with real right-to-left and mixed text"
 readme = "README.md"
 license = "MIT"
@@ -26,6 +26,9 @@ webterm = "webterm.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/MortyTech/WebTerm"
+
+[tool.hatch.version]
+path = "src/webterm/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/webterm"]
