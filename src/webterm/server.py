@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 from . import claude
 from . import config as settings
 from . import notes
+from . import search
 from . import sessions as saved_sessions
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -38,6 +39,7 @@ PAGE_HEADERS = {
 logins = {}      # sha256(token) -> expiry
 failures = {}    # ip -> [timestamps]
 sockets = set()
+closing = set()  # searches that are still being closed
 states = {}      # session id -> busy | ask | idle
 usage = {}       # how much of the Claude plan is used: session and week
 USAGE_SECONDS = 60
@@ -235,18 +237,14 @@ async def save_notes(request):
 async def claude_states():
     """{session id: busy | ask | idle} for sessions whose active pane runs Claude Code."""
     code, out, _ = await tmux("list-sessions", "-F", "#{session_id} #{pane_current_command}")
-    # On a Mac the program can show up under its version number.
-    ids = [line.split()[0] for line in out.splitlines() if re.search(r" (claude|\d+\.\d+\.\d+)$", line)] if code == 0 else []
+    ids = [line.split()[0] for line in out.splitlines() if claude.NAME.search(line)] if code == 0 else []
     if not ids:
         return {}
     mark, args = "webterm-" + secrets.token_hex(8), []
     for sid in ids:
         args += ["capture-pane", "-p", "-t", sid + ":", ";", "display-message", "-p", mark, ";"]
     _, out, _ = await tmux(*args[:-1])
-    states = {}
-    for sid, screen in zip(ids, out.split(mark)):
-        states[sid] = claude.state(screen)
-    return states
+    return {sid: claude.state(screen) or states.get(sid, "idle") for sid, screen in zip(ids, out.split(mark))}
 
 
 async def watch_claude():
@@ -444,6 +442,11 @@ async def terminal(ws):
         with contextlib.suppress(WebSocketDisconnect, RuntimeError, OSError):
             await ws.send_text(json.dumps({"t": "copied", "text": await copied(before)}))
 
+    finder = search.Search(tmux, target)
+
+    async def tell(m):
+        await ws.send_text(json.dumps(m))
+
     async def handle(m):
         if m["t"] == "size":
             set_size(fd, m["cols"], m["rows"])
@@ -460,6 +463,8 @@ async def terminal(ws):
                 job.add_done_callback(jobs.discard)
         elif m["t"] == "clear":
             await claude.clear(tmux, target)
+        elif m["t"] == "find":
+            finder.ask(m, tell)
 
     task = None
     try:
@@ -480,6 +485,10 @@ async def terminal(ws):
         pass
     finally:
         sockets.discard(ws)
+        if finder.kind or finder.job and not finder.job.done():      # do not leave the session in the search
+            job = finder.ask({"close": True}, tell)
+            closing.add(job)
+            job.add_done_callback(closing.discard)
         if task:
             task.cancel()
         loop.remove_reader(fd)

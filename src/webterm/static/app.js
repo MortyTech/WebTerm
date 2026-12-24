@@ -133,12 +133,14 @@ class Tab {
       if (typeof e.data !== "string") return this.term.write(new Uint8Array(e.data));
       const m = JSON.parse(e.data);
       if (m.t === "tmux") useTmuxWidths(this.term, this.tmux = m.version);
+      if (m.t === "found") onFound(this, m);
       if (m.t === "copied") this.fieldCopied?.(m.text);
       if (m.t === "states") onStates(m.states);
       if (m.t === "notes" && notes.version && m.version !== notes.version) notes.load().catch(() => {});
       if (m.t === "usage") { usage = m.usage; drawUsage(); }
     };
     ws.onclose = async e => {
+      if (this === finding) showFind(false);
       if (this.closed || ws !== this.ws) return;
       if (e.code === 4000) {
         await refresh();
@@ -899,6 +901,7 @@ const notes = new Notes($("note-text"), { rtl: () => autoRtl, store, message: to
 function fitNotes() { $("note-text").style.fontSize = fontSize + "px"; $("note-text").style.lineHeight = cell.h + "px"; notes.editor.repaint(); }
 async function showNotes(on) {
   if (on === noting) return;
+  if (on) showFind(false);
   if (on) try { await notes.load(); } catch (e) { return toast(e.message); }
   noting = on;
   $("notes").hidden = !on; $("note").setAttribute("aria-pressed", on); $("app").classList.toggle("noting", on);
@@ -909,10 +912,45 @@ $("note").onclick = () => { const on = !noting; showNotes(on); if (!on) { active
 $("notes").addEventListener("keydown", e => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); $("note").onclick(); } });
 $("notes").addEventListener("click", e => { if (e.target === $("notes")) $("note-text").focus(); });
 addEventListener("pagehide", () => notes.save());
+// Search in the whole session, also what is no longer on the screen. The server does it, see search.py.
+let finding = null, findTimer, findSent = "";
+function findNow() {
+  clearTimeout(findTimer); findTimer = 0;
+  const text = $("find-text").value.trim();
+  if (text === findSent) return false;
+  $("find-count").textContent = "…";
+  if (finding.send({ t: "find", text })) findSent = text;
+  return true;
+}
+function findStep(step) { if (!findNow() && findSent) finding.send({ t: "find", step }); $("find-text").focus(); }
+function onFound(tab, m) {
+  if (tab !== finding || !m.error && m.text !== findSent.split(/\s+/).join(" ")) return;      // an answer for an older text
+  $("find-count").textContent = m.error || !m.text ? "" : m.total ? `${m.at} of ${m.total}` : "Not found";
+  if (m.error) { findSent = ""; toast(m.error); }
+}
+function showFind(on) {
+  if (on === !!finding || on && !active?.open()) return;
+  if (on) { showNotes(false); showTools(false); finding = active; findSent = ""; }
+  else { clearTimeout(findTimer); finding.send({ t: "find", close: true }); finding = null; }
+  $("finder").hidden = !on; $("find").setAttribute("aria-pressed", on);
+  $("find-text").value = $("find-count").textContent = "";
+  if (on) $("find-text").focus(); else active?.term.focus();
+}
+$("find").onclick = () => showFind(!finding);
+$("find-close").onclick = () => showFind(false);
+$("find-newer").onclick = () => findStep("newer");
+$("finder").onsubmit = e => { e.preventDefault(); findStep("older"); };
+$("find-text").addEventListener("input", () => { clearTimeout(findTimer); findTimer = setTimeout(findNow, 250); });
+$("finder").addEventListener("keydown", e => {
+  if (e.isComposing) return;
+  if (e.key === "Escape") { e.preventDefault(); showFind(false); }
+  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); findStep("newer"); }
+});
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
   showNotes(false);
+  if (tab !== finding) showFind(false);
   active = tab; tab.alert = null;
   for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
   tab.fit(); save(); drawTabs();

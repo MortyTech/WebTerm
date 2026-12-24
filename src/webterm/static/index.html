@@ -28,6 +28,7 @@
     <button id="more" aria-label="More" aria-expanded="false">⋯</button>
     <div id="tools">
     <button id="usage" hidden></button>
+    <button id="find" title="Search this session" aria-label="Search" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button>
     <button id="note" title="Notes" aria-label="Notes" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M7 3h11a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 18 21H7a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 7 3z"/><path d="M3.5 8h4M3.5 12h4M3.5 16h4M11 8.5h5M11 12.5h5"/></svg><span>Notes</span></button>
     <button id="alerts" title="Notify me when Claude finishes or asks something" aria-label="Alerts" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4.5L4 17h16l-2-3.5V9a6 6 0 0 0-6-6z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg><span>Alerts</span></button>
     <button id="smaller" title="Smaller text">A−</button>
@@ -42,7 +43,15 @@
   <div id="fonts" popover role="menu" aria-label="Persian font"></div>
   <div id="themes" popover role="menu" aria-label="Color theme"></div>
   <div id="colors" popover="manual" role="menu" aria-label="Tab"></div>
-  <main id="screens"><section id="notes" aria-label="Notes" hidden><div id="note-text" role="textbox" aria-multiline="true" aria-label="Notes"></div><p id="note-status" role="status"></p></section></main>
+  <main id="screens"><section id="notes" aria-label="Notes" hidden><div id="note-text" role="textbox" aria-multiline="true" aria-label="Notes"></div><p id="note-status" role="status"></p></section>
+    <form id="finder" role="search" hidden>
+      <input id="find-text" dir="auto" maxlength="200" placeholder="Search this session" aria-label="Search this session" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <output id="find-count"></output>
+      <button type="submit" id="find-older" title="Older (Enter)" aria-label="Older">▲</button>
+      <button type="button" id="find-newer" title="Newer (Shift+Enter)" aria-label="Newer">▼</button>
+      <button type="button" id="find-close" title="Close (Esc)" aria-label="Close the search">×</button>
+    </form>
+  </main>
   <div id="keys" role="toolbar" aria-label="Terminal keys"></div>
   <div id="toast" role="status" hidden></div>
 </div>

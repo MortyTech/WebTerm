@@ -27,6 +27,10 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 
 ![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
 
+## Search the whole session
+
+The magnifier finds text in everything the session still has, not only what is on the screen, with a count and buttons for the older and the newer match (`Enter` and `Shift+Enter`). In Claude Code it works through Claude's own search, so the screen changes to the full transcript while you search; it reaches back to the last time the conversation was compacted. Everywhere else it searches the history of tmux, 2000 lines unless you set another `history-limit`. `Esc` brings you back, with a half-written message still in its place.
+
 ## Notes next to your work
 
 The notebook button opens one simple page for your own notes. It saves while you write, in a plain text file (`~/.webterm/notes.txt`) on the machine where WebTerm runs, so the same notes are there on your laptop and your phone. It uses the font, size and theme of the terminal, with the same right-to-left text.

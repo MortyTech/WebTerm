@@ -661,6 +661,29 @@ finally:
         check("a cleared message: how to get it back", got == ["", "Message cleared. Press ↑ to get it back", True], got)
         ctx.close()
         app.tmux("kill-session", "-t", "=box")
+        # search
+        app.tmux("new-session", "-d", "-s", "find", "-c", "/", "env PS1='$ ' sh")
+        find = browser.new_page(viewport={"width": 900, "height": 500})
+        find.on("pageerror", lambda e: errors.append(str(e)))
+        find.goto(app.origin); find.fill("#password", PASSWORD); find.click("#login button")
+        find.click("#menu >> text=find"); find.wait_for_timeout(500)
+        find.keyboard.type("clear; seq 200; echo 'یک خطای one'; seq 90; echo 'خطای two'; seq 80"); find.keyboard.press("Enter"); find.wait_for_timeout(600)
+        find.keyboard.type("half"); find.click("#find"); find.keyboard.type("خطای"); find.wait_for_timeout(900)
+        seen = lambda: find.evaluate("active.rows.map(r => r.textContent.trimEnd()).join('\\n')")
+        count = lambda: find.inner_text("#find-count")
+        got = [count().split()[0] == count().split()[-1], "خطای two" in seen()]
+        total = int(count().split()[-1])
+        shot(find, "search.png")
+        find.keyboard.press("Enter"); find.wait_for_timeout(400); got += [count() == f"{total - 1} of {total}", "یک خطای one" in seen()]
+        find.keyboard.press("Shift+Enter"); find.wait_for_timeout(400); got += [count() == f"{total} of {total}"]
+        find.click("#find-older"); find.wait_for_timeout(400); got += [count() == f"{total - 1} of {total}"]
+        check("search goes through the whole session", all(got), got)
+        find.fill("#find-text", "no such"); find.wait_for_timeout(700); got = [count()]
+        find.keyboard.press("Escape"); find.wait_for_timeout(500)
+        got += [find.is_visible("#finder")]
+        find.keyboard.type("-typed"); find.wait_for_timeout(400)
+        check("Esc ends the search and typing goes on", got == ["Not found", False] and "$ half-typed" in seen(), [got, seen()[-80:]])
+        find.close(); app.tmux("kill-session", "-t", "=find")
         page.keyboard.type(f"clear; cat {demo}")
         page.keyboard.press("Enter")
         page.wait_for_timeout(500)

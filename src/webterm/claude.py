@@ -15,17 +15,38 @@ CODES = re.compile(r"\x1b\[[0-9;:]*m")
 HINT = re.compile(r"\x1b\[2m.*?(?:\x1b\[(?:0|22)?m|$)")      # the grey example in an empty box
 
 
+NAME = re.compile(r" (claude|\d+\.\d+\.\d+)$")      # on a Mac the program can show up under its version number
+
+
+def footer(screen):
+    """What stands under the last line across the screen. On a narrow one it can take two rows."""
+    lines = screen.rstrip().splitlines()
+    start = max((i + 1 for i, line in enumerate(lines[-4:], max(0, len(lines) - 4)) if line.startswith("───")), default=len(lines) - 1)
+    return " ".join([lines[start], *(line.strip() for line in lines[start + 1:])]) if 0 <= start < len(lines) else ""
+
+
+def reading(footer):
+    """Does it belong to the transcript (Ctrl+O)?"""
+    return footer.startswith("  Showing detailed transcript")
+
+
+def searching(footer):
+    return footer.startswith("  ⌕ ")
+
+
 WORKING = re.compile(r"[·✢✳*∗✶✻✽] \S.*…(?: \(.*)?$")      # "✽ Thinking… (12s · 1k tokens)"
 
 
 def state(screen):
-    """busy, ask or idle, from what a session shows."""
+    """busy, ask or idle, from what a session shows. None while it shows the transcript, which does not tell."""
     lines = [line.rstrip() for line in screen.splitlines() if line.strip()]
+    if reading(footer(screen)) or searching(footer(screen)):
+        return None
     # Only the footer and the line with the star count: the conversation itself may contain such words.
-    footer = " ".join(lines[-3:]).lower()
-    if "esc to interrupt" in footer:
+    end = " ".join(lines[-3:]).lower()
+    if "esc to interrupt" in end:
         return "busy"
-    if "esc to cancel" in footer:
+    if "esc to cancel" in end:
         return "ask"
     # The footer drops its hint while there is a draft in the message box. The star stays, at the very
     # left, where the conversation has no text.

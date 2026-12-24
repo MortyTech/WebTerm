@@ -348,7 +348,104 @@ def test_state():
     assert state("· Thinking…\n  ⎿  Tip: something" + box.format(line, "draft", "")) == "busy"
     assert state("● Done\n\n✻ Cooked for 7m 29s · done 11:18 PM\n" + box.format(line, "draft", "")) == "idle"
     assert state("● I saw this:\n  ✽ Perambulating… (3s)\n❯ * more…\n" + box.format(line, "", "")) == "idle"
+    assert state(star + "─" * 40 + "\n  Showing detailed transcript · ctrl+…65 of\n                                     65\n") is None
+    assert state("● Done\n" + "─" * 40 + "\n  ⌕ nginx      3 of 7 · enter to keep · esc to cancel\n") is None
     assert state("Do you want to proceed?\n❯ 1. Yes\n  2. No\n\n Esc to cancel") == "ask"
+
+
+def ask(ws, **m):
+    ws.send(json.dumps({"t": "find", **m}))
+    end = time.time() + 12
+    while time.time() < end:
+        try:
+            got = ws.recv(timeout=1)
+        except TimeoutError:
+            continue
+        if isinstance(got, str) and json.loads(got)["t"] == "found":
+            return json.loads(got)
+    raise AssertionError("no answer")
+
+
+def test_search_in_a_shell(app):
+    app.login()
+    app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "log", "-x", "40", "-y", "12", "env PS1='$ ' sh")
+    app.tmux("send-keys", "-t", "log", "clear; seq 100; printf '%s\\n' 'first needle' '" + "x" * 37 + "needle' 'سلام می‌خواهم Needle'; seq 60", "Enter")
+    time.sleep(0.6)
+    app.tmux("send-keys", "-t", "log", "-l", "half typed")
+    sid = json.loads(app.call("GET", "/api/sessions")[1])[0]["id"]
+    line = lambda: app.tmux("display-message", "-p", "-t", "log", "#{pane_in_mode} #{copy_cursor_x} #{copy_cursor_line}").strip()
+    with connect(f"ws://localhost:{app.port}/ws?id={sid}&cols=40&rows=13", origin=app.origin, additional_headers={"Cookie": app.cookie}) as ws:
+        time.sleep(0.5)
+        seen = []
+        for m in ({"text": "needle"}, {"step": "older"}, {"step": "older"}, {"step": "newer"}):
+            r = ask(ws, **m)
+            seen.append((r["at"], r["total"], line()))
+        # Also the word that is split at the edge. The older ones are the lines of the command itself, or gone with clear.
+        top = seen[0][1]
+        assert [s[0] for s in seen] == [top, top - 1, top - 2, top - 1]
+        assert seen[0][2] == "1 13 سلام می‌خواهم Needle" and seen[1][2].startswith("1 37 xxxx") and seen[2][2] == "1 6 first needle" and seen[3] == seen[1]
+        assert (ask(ws, text="می‌خواهم")["total"], line().split(" ")[1]) == (2, "5")      # in the command and in what it wrote
+        assert ask(ws, text="no such text")["total"] == 0
+        ws.send(json.dumps({"t": "find", "close": True}))
+        time.sleep(0.5)
+        assert line() == "0" and "half typed" in app.tmux("capture-pane", "-p", "-t", "log")
+        ask(ws, text="needle")
+    time.sleep(1)
+    assert line() == "0"                                  # leaving the page ends the search too
+
+
+# Claude Code with its transcript: Ctrl+O opens it, / searches, Enter keeps the search, N and n go through it.
+TRANSCRIPT = r'''
+import os, sys, tty
+tty.setraw(0)
+view, text, box, at, question = "chat", "", "draft", 0, len(sys.argv) > 1
+def draw():
+    n = 7 if text == "needle" else 0
+    foot = {"chat": "  auto mode", "read": "  Showing detailed transcript · ctrl+o to toggle", "keep": f"  Showing detailed transcript · n/N to navigate {at} of {n}",
+            "type": "  ⌕ " + (f"{text}   " + (f"{at} of {n}" if n else "no matches") if text else "Search transcript…") + " · esc to cancel"}[view]
+    rows = ["Do you want to?", "❯ 1. Yes", " Esc to cancel"] if question else ["an answer", "─" * 40, *(["❯ " + box, "─" * 40] if view == "chat" else []), foot]
+    sys.stdout.write("\x1b[?1049h\x1b[2J\x1b[H" + "\r\n".join(rows)); sys.stdout.flush()
+draw()
+while True:
+    for c in os.read(0, 4096).decode():
+        if question: open(os.environ["GOT"], "a").write(repr(c))
+        elif c == "\x0f": view = "read" if view == "chat" else "chat"
+        elif view == "chat": box += c
+        elif view == "type":
+            if c == "\r": view = "keep"
+            elif c == "\x1b": view = "read"
+            elif c == "\x15": text = ""
+            else: text += c; at = 7
+        elif c == "/": view, text = "type", ""
+        elif c in "nN": at = (at - 1 + (1 if c == "n" else -1)) % 7 + 1
+    draw()
+'''
+
+
+@pytest.mark.parametrize("question", ["", "question"])
+def test_search_in_claude(app, tmp_path, question):
+    app.login()
+    program, got = tmp_path / "claude.py", tmp_path / "got"
+    program.write_text(TRANSCRIPT), got.write_text("")
+    app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "cc", "-x", "100", "-y", "24",
+             f"GOT='{got}' LANG=C.UTF-8 exec bash -c \"{named_claude(tmp_path)} {sys.executable} {program} {question}\"")
+    time.sleep(1)
+    sid = json.loads(app.call("GET", "/api/sessions")[1])[0]["id"]
+    screen = lambda: app.tmux("capture-pane", "-p", "-t", "cc")
+    with app.terminal(sid) as ws:
+        first = ask(ws, text="needle")
+        if question:
+            assert "Answer it first" in first["error"] and got.read_text() == ""     # no key went to the question
+            return
+        seen = [first, ask(ws, step="older"), ask(ws, step="older"), ask(ws, step="newer"), ask(ws, text="other"), ask(ws, text="needle")]
+        assert [(r["at"], r["total"]) for r in seen] == [(7, 7), (6, 7), (5, 7), (6, 7), (0, 0), (7, 7)]
+        app.tmux("send-keys", "-t", "cc", "Escape")
+        time.sleep(0.3)
+        app.tmux("send-keys", "-t", "cc", "C-o")          # closed by hand: the next key must not go to the message box
+        time.sleep(0.3)
+        assert ask(ws, step="older")["total"] == 7
+    time.sleep(1)
+    assert "❯ draft\n" in screen()                        # closed with the page, and the draft is as it was
 
 
 def test_notes(app):
