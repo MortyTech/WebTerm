@@ -43,7 +43,20 @@
   <div id="fonts" popover role="menu" aria-label="Persian font"></div>
   <div id="themes" popover role="menu" aria-label="Color theme"></div>
   <div id="colors" popover="manual" role="menu" aria-label="Tab"></div>
-  <main id="screens"><section id="notes" aria-label="Notes" hidden><div id="note-text" role="textbox" aria-multiline="true" aria-label="Notes"></div><p id="note-status" role="status"></p></section>
+  <main id="screens"><section id="notes" aria-label="Notes" hidden>
+      <div id="note-bar">
+        <span id="note-title">Notes</span>
+        <span id="note-tools">
+          <button id="note-smaller" title="Smaller text in this window" aria-label="Smaller text">A−</button>
+          <button id="note-bigger" title="Larger text in this window" aria-label="Larger text">A+</button>
+          <input id="note-opacity" type="range" min="20" max="100" step="5" title="Opacity" aria-label="Opacity">
+        </span>
+        <button id="note-float"></button>
+        <button id="note-close" title="Close" aria-label="Close the notes">×</button>
+      </div>
+      <div id="note-page"><div id="note-text" role="textbox" aria-multiline="true" aria-label="Notes"></div></div>
+      <p id="note-status" role="status"></p>
+    </section>
     <form id="finder" role="search" hidden>
       <input id="find-text" dir="auto" maxlength="200" placeholder="Search this session" aria-label="Search this session" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       <output id="find-count"></output>

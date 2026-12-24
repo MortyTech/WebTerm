@@ -124,7 +124,32 @@ html,body{overscroll-behavior:none}
 .meter.full{--meter:var(--error)}
 .meter.full b{color:var(--error)}
 #toast{white-space:pre-line}
-#notes{isolation:isolate;position:absolute;inset:0;z-index:3;overflow:auto;background:var(--bg)}
+#notes{position:absolute;inset:0;z-index:3;background:var(--bg)}
+#note-page{isolation:isolate;position:relative;background:var(--bg);height:100%;overflow:auto}
+#note-bar{position:absolute;z-index:1;top:6px;right:14px}
+#note-bar button{color:var(--dim);background:var(--panel)}
+#notes:not(.float) #note-text{padding-right:60px}      /* room for the pin */
+#notes:not(.float) :is(#note-title,#note-tools,#note-close){display:none}
+/* The notes in a small window over the terminal. It is solid while you write in it. */
+#notes.float{inset:auto;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0006;opacity:var(--opacity)}
+#notes.float:has(#note-text:focus){opacity:1}
+#notes.float #note-bar{position:static;flex:none;display:flex;align-items:center;gap:2px;height:28px;padding:0 4px 0 10px;background:var(--bar);border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+#notes.float #note-bar button{padding:1px 6px;font-size:12px;background:none}
+#notes.float #note-bar button:hover{background:var(--hover)}
+#note-title{flex:1;min-width:0;overflow:hidden;color:var(--dim);font-size:12px}
+#note-tools{display:flex;align-items:center}
+#note-opacity{width:64px;height:14px;margin:0 6px;accent-color:var(--accent);cursor:pointer}
+@media (hover:hover){#notes.float:not(:hover,:focus-within) #note-tools{visibility:hidden}}
+#notes.float #note-page{flex:1;border-radius:0 0 7px 7px;height:auto;min-height:0;scrollbar-width:thin}
+#notes.float #note-text{padding:6px 10px 16px}
+#notes.float #note-status{position:absolute;right:10px;bottom:4px;font-size:10px}
+.grip{position:absolute;z-index:2;touch-action:none}
+#notes:not(.float) .grip{display:none}
+.grip:is([data-side=n],[data-side=s]){left:8px;right:8px;height:8px;cursor:ns-resize}
+.grip:is([data-side=e],[data-side=w]){top:8px;bottom:8px;width:8px;cursor:ew-resize}
+.grip:is([data-side=ne],[data-side=nw],[data-side=se],[data-side=sw]){width:14px;height:14px;cursor:nwse-resize}
+.grip:is([data-side=ne],[data-side=sw]){cursor:nesw-resize}
+.grip[data-side*=n]{top:-5px}.grip[data-side*=s]{bottom:-5px}.grip[data-side*=e]{right:-5px}.grip[data-side*=w]{left:-5px}
 #note-text{min-height:100%;padding:12px 16px 40px;outline:none;white-space:pre-wrap;tab-size:4;overflow-wrap:anywhere;caret-color:var(--fg);touch-action:auto}
 #note-text div{text-align:start}
 #note-text.empty::before{content:"Write your notes here…";position:absolute;color:var(--dim);pointer-events:none}

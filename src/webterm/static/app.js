@@ -896,21 +896,73 @@ function pin(t) {
 }
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 2h8v2l-1.5 1v6l3.5 3v2h-5v6l-1 1-1-1v-6H6v-2l3.5-3V5L8 4z"/></svg>';
 // The notes take the place of the terminal until a tab, the button or Esc brings it back.
-let noting = false;
+// Or they float in a small window over it, on every tab, with their own text size and opacity.
+let noting = false;      // they have the whole place
+const float = { on: false, open: false, x: 1e6, y: 12, w: 340, h: 260, size: 11, opacity: 85, ...store.get("float", {}) };
+const keepFloat = () => store.set("float", float);
 const notes = new Notes($("note-text"), { rtl: () => autoRtl, store, message: toast, status: text => { $("note-status").textContent = text; } });
-function fitNotes() { $("note-text").style.fontSize = fontSize + "px"; $("note-text").style.lineHeight = cell.h + "px"; notes.editor.repaint(); }
-async function showNotes(on) {
-  if (on === noting) return;
-  if (on) showFind(false);
+function fitNotes() {
+  const s = $("notes").style, room = $("screens"), text = $("note-text").style, size = float.on ? float.size : fontSize;
+  text.fontSize = size + "px"; text.lineHeight = Math.round(size * 1.5) + "px";
+  $("notes").classList.toggle("float", float.on);
+  // Kept inside the page. What was chosen stays, for when the page is larger again.
+  const w = Math.min(float.w, room.clientWidth), h = Math.min(float.h, room.clientHeight);
+  const px = (key, n) => { s[key] = float.on ? n + "px" : ""; };
+  px("width", w); px("height", h);
+  px("left", Math.max(0, Math.min(float.x, room.clientWidth - w - 12))); px("top", Math.max(0, Math.min(float.y, room.clientHeight - h)));
+  s.setProperty("--opacity", float.opacity / 100); $("note-opacity").value = float.opacity;
+  const b = $("note-float"), label = float.on ? "Back to the whole page" : "Keep on top, in a small window";
+  b.innerHTML = float.on ? "⤢" : PIN; b.title = label; b.setAttribute("aria-label", label);
+  notes.editor.repaint();
+}
+// on: open or closed. floating: in the small window or on the whole page.
+async function showNotes(on, floating = float.on, focus = true) {
+  if (on && !floating) showFind(false);
   if (on) try { await notes.load(); } catch (e) { return toast(e.message); }
-  noting = on;
-  $("notes").hidden = !on; $("note").setAttribute("aria-pressed", on); $("app").classList.toggle("noting", on);
-  if (on) $("note-text").focus(); else notes.save();
+  noting = on && !floating; float.on = floating; float.open = on && floating; keepFloat();
+  $("notes").hidden = !on; $("note").setAttribute("aria-pressed", on); $("app").classList.toggle("noting", noting);
+  fitNotes();
+  if (!on) notes.save();
+  else if (focus) $("note-text").focus();
   drawTabs();
 }
-$("note").onclick = () => { const on = !noting; showNotes(on); if (!on) { active?.fit(); active?.term.focus(); } };
-$("notes").addEventListener("keydown", e => { if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); $("note").onclick(); } });
-$("notes").addEventListener("click", e => { if (e.target === $("notes")) $("note-text").focus(); });
+function closeNotes() { showNotes(false); active?.fit(); active?.term.focus(); }
+$("note").onclick = () => $("notes").hidden ? showNotes(true) : closeNotes();
+$("note-close").onclick = closeNotes;
+$("note-float").onclick = () => showNotes(true, !float.on);
+for (const [id, by] of [["note-smaller", -1], ["note-bigger", 1]]) $(id).onclick = () => { float.size = Math.max(7, Math.min(28, float.size + by)); keepFloat(); fitNotes(); };
+$("note-opacity").oninput = e => { float.opacity = +e.target.value; keepFloat(); fitNotes(); };
+$("notes").addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.isComposing) return;
+  e.preventDefault();
+  if (float.on) active?.term.focus(); else closeNotes();       // the small window stays
+});
+$("note-page").addEventListener("click", e => { if (e.target === $("note-page")) $("note-text").focus(); });
+// Move the window by its bar, change its size at every side and corner.
+function dragNotes(el, side) {
+  el.addEventListener("pointerdown", e => {
+    if (!float.on || e.button || e.target !== el && e.target !== $("note-title")) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const n = $("notes"), from = { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight }, room = $("screens");
+    const within = (v, low, high) => Math.max(low, Math.min(Math.max(low, high), v));
+    const move = m => {
+      const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY, right = from.x + from.w, bottom = from.y + from.h;
+      if (!side) { float.x = within(from.x + dx, 0, room.clientWidth - from.w - 12); float.y = within(from.y + dy, 0, room.clientHeight - from.h); }
+      if (side.includes("e")) { float.x = from.x; float.w = within(from.w + dx, 200, room.clientWidth - from.x - 12); }
+      if (side.includes("s")) { float.y = from.y; float.h = within(from.h + dy, 90, room.clientHeight - from.y); }
+      if (side.includes("w")) { float.x = within(from.x + dx, 0, right - 200); float.w = right - float.x; }
+      if (side.includes("n")) { float.y = within(from.y + dy, 0, bottom - 90); float.h = bottom - float.y; }
+      fitNotes();
+    };
+    const end = () => { el.removeEventListener("pointermove", move); keepFloat(); };
+    el.addEventListener("pointermove", move); el.addEventListener("lostpointercapture", end, { once: true });
+  });
+}
+dragNotes($("note-bar"), "");
+for (const side of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
+  const g = document.createElement("div");
+  g.className = "grip"; g.dataset.side = side; $("notes").append(g); dragNotes(g, side);
+}
 addEventListener("pagehide", () => notes.save());
 // Search in the whole session, also what is no longer on the screen. The server does it, see search.py.
 let finding = null, findTimer, findSent = "";
@@ -930,7 +982,7 @@ function onFound(tab, m) {
 }
 function showFind(on) {
   if (on === !!finding || on && !active?.open()) return;
-  if (on) { showNotes(false); showTools(false); finding = active; findSent = ""; }
+  if (on) { if (noting) showNotes(false); showTools(false); finding = active; findSent = ""; }
   else { clearTimeout(findTimer); finding.send({ t: "find", close: true }); finding = null; }
   $("finder").hidden = !on; $("find").setAttribute("aria-pressed", on);
   $("find-text").value = $("find-count").textContent = "";
@@ -949,7 +1001,7 @@ $("finder").addEventListener("keydown", e => {
 const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
 
 function select(tab, focus = true) {
-  showNotes(false);
+  if (noting) showNotes(false);
   if (tab !== finding) showFind(false);
   active = tab; tab.alert = null;
   for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
@@ -1100,6 +1152,7 @@ async function start() {
   for (const s of wanted) if (s) openSession(s.id);
   const last = tabs.find(t => t.name === saved.active || t.id === saved.active);
   if (last) select(last);
+  if (float.open) showNotes(true, true, false);
   if (!tabs.length) showMenu();
 }
 
@@ -1251,7 +1304,7 @@ document.addEventListener("keydown", e => {
     return select(tabs[(tabs.indexOf(active) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
   }
   const free = document.activeElement === document.body;
-  if (active?.sel?.done && !active.sel.track.lost && e.code === "KeyC" && !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey && free)) {
+  if (active?.sel?.done && !$("notes").contains(document.activeElement) && !active.sel.track.lost && e.code === "KeyC" && !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey && free)) {
     e.preventDefault(); e.stopPropagation(); copied = "";
     return copySelection();
   }
@@ -1276,7 +1329,7 @@ if (touch && window.visualViewport) {
   };
   visualViewport.addEventListener("resize", onView); visualViewport.addEventListener("scroll", onView); onView();
 }
-new ResizeObserver(() => { for (const t of tabs) t.fit(); }).observe($("screens"));
+new ResizeObserver(() => { fitNotes(); for (const t of tabs) t.fit(); }).observe($("screens"));
 setInterval(() => { if (!$("app").hidden && !document.hidden) refresh().catch(() => {}); }, 5000);
 start().catch(showLogin);
 document.addEventListener("copy", e => {   // drop the blanks that pad every terminal row
