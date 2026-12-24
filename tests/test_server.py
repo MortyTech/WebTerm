@@ -366,10 +366,11 @@ def ask(ws, **m):
     raise AssertionError("no answer")
 
 
-def test_search_in_a_shell(app):
+def test_search_in_a_shell(app, tmp_path):
     app.login()
+    (tmp_path / "log").write_text("first needle\n" + "x" * 37 + "needle\nسلام می‌خواهم Needle\n")
     app.tmux("-f", "/dev/null", "new-session", "-d", "-s", "log", "-x", "40", "-y", "12", "env PS1='$ ' sh")
-    app.tmux("send-keys", "-t", "log", "clear; seq 100; printf '%s\\n' 'first needle' '" + "x" * 37 + "needle' 'سلام می‌خواهم Needle'; seq 60", "Enter")
+    app.tmux("send-keys", "-t", "log", f"seq 100; cat {tmp_path / 'log'}; seq 60", "Enter")
     time.sleep(0.6)
     app.tmux("send-keys", "-t", "log", "-l", "half typed")
     sid = json.loads(app.call("GET", "/api/sessions")[1])[0]["id"]
@@ -380,11 +381,9 @@ def test_search_in_a_shell(app):
         for m in ({"text": "needle"}, {"step": "older"}, {"step": "older"}, {"step": "newer"}):
             r = ask(ws, **m)
             seen.append((r["at"], r["total"], line()))
-        # Also the word that is split at the edge. The older ones are the lines of the command itself, or gone with clear.
-        top = seen[0][1]
-        assert [s[0] for s in seen] == [top, top - 1, top - 2, top - 1]
+        assert [s[:2] for s in seen] == [(3, 3), (2, 3), (1, 3), (2, 3)]      # also the word that is split at the edge
         assert seen[0][2] == "1 13 سلام می‌خواهم Needle" and seen[1][2].startswith("1 37 xxxx") and seen[2][2] == "1 6 first needle" and seen[3] == seen[1]
-        assert (ask(ws, text="می‌خواهم")["total"], line().split(" ")[1]) == (2, "5")      # in the command and in what it wrote
+        assert (ask(ws, text="می‌خواهم")["total"], line().split(" ")[1]) == (1, "5")
         assert ask(ws, text="no such text")["total"] == 0
         ws.send(json.dumps({"t": "find", "close": True}))
         time.sleep(0.5)
