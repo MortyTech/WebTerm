@@ -453,11 +453,24 @@ class Tab {
     const wait = Math.max(0, 40 - (performance.now() - (this.sentAt || 0)));
     this.wheelTimer = setTimeout(step, wait);
   }
+  // Sideways, for what a program cuts off at the edge, like the wide tables of Claude Code. pixels > 0 goes
+  // back to the left. Only programs that read the mouse get it.
+  slideBy(pixels, at) {
+    this.side = (this.side || 0) + pixels;
+    if (this.sideTimer) return;
+    this.sideTimer = setTimeout(() => {
+      this.sideTimer = 0;
+      const n = Math.max(-50, Math.min(50, Math.trunc(this.side / cell.w))), g = this.grid.getBoundingClientRect();
+      this.side -= n * cell.w;
+      const col = Math.floor((at.clientX - g.left) / cell.w), row = Math.floor((at.clientY - g.top) / cell.h);
+      if (n) this.send({ t: "mouse", events: Array(Math.abs(n)).fill([n > 0 ? 66 : 67, col, row]) });
+    }, 40);
+  }
   onTouch(e) {
     const t = e.touches[0] || e.changedTouches[0], now = performance.now();
     if (e.type === "touchstart") {
       clearInterval(this.glide);
-      this.touch = e.touches.length > 1 ? null : { x: t.clientX, y: t.clientY, lastY: t.clientY, at: now, last: now, speed: 0, moved: false };
+      this.touch = e.touches.length > 1 ? null : { x: t.clientX, y: t.clientY, last: now, at: now, speed: 0, moved: false };
       return;
     }
     const s = this.touch;
@@ -465,12 +478,18 @@ class Tab {
     if (e.type === "touchmove") {
       if (!getSelection().isCollapsed) return;
       if (!s.moved && Math.hypot(t.clientX - s.x, t.clientY - s.y) < 8) return;
-      s.moved = true;
+      if (!s.moved) {            // the first move decides: up and down, or sideways
+        s.moved = true; this.side = 0;
+        s.sideways = Math.abs(t.clientX - s.x) > 1.5 * Math.abs(t.clientY - s.y);
+        s.pos = s.sideways ? s.x : s.y;
+        // Sideways, the line under the finger is the one where it started.
+        s.go = s.sideways ? pixels => this.slideBy(pixels, { clientX: s.x, clientY: s.y }) : (pixels, at) => this.scrollBy(pixels, at);
+      }
       if (e.cancelable) e.preventDefault();
-      const dy = t.clientY - s.lastY;
-      s.speed = 0.6 * s.speed + 0.4 * dy / Math.max(1, now - s.last);     // pixels per ms
-      s.lastY = t.clientY; s.last = now;
-      this.scrollBy(dy, t);
+      const pos = s.sideways ? t.clientX : t.clientY, by = pos - s.pos;
+      s.speed = 0.6 * s.speed + 0.4 * by / Math.max(1, now - s.last);     // pixels per ms
+      s.pos = pos; s.last = now;
+      s.go(by, t);
       return;
     }
     this.touch = null;
@@ -480,7 +499,7 @@ class Tab {
       let speed = s.speed;                         // keep moving a little after a quick swipe
       const at = { clientX: t.clientX, clientY: t.clientY };
       this.glide = setInterval(() => {
-        this.scrollBy(speed * 40, at);
+        s.go(speed * 40, at);
         if (Math.abs(speed *= 0.88) < 0.05) clearInterval(this.glide);
       }, 40);
       return;

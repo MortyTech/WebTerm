@@ -1,6 +1,6 @@
 """Checks the page in Chromium, as a computer and as a phone. Run: python tests/browser.py [folder for screenshots]
 Needs: pip install playwright && playwright install chromium"""
-import json, sys, tempfile
+import json, re, sys, tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -446,6 +446,23 @@ finally:
             page.wait_for_timeout(500)
         check("swipe goes forward again", "200" in text(page).split(), text(page)[-80:])
         page.tap("#keys >> text=^C")
+        # Sideways: wheel events to the side, for programs that read the mouse. Elsewhere nothing happens.
+        def drag(x1, y1, x2, y2, steps=12):
+            for i in range(steps + 1):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove" if i else "touchStart", "touchPoints": [{"x": x1 + (x2 - x1) * i / steps, "y": y1 + (y2 - y1) * i / steps}]})
+                page.wait_for_timeout(20)
+            page.wait_for_timeout(150)       # stops before letting go: no glide
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for_timeout(300)
+        page.wait_for_timeout(300); before = text(page); drag(300, 200, 100, 210); got = [text(page) == before]
+        page.evaluate("active.term.paste(\"clear; stty -echo -icanon; printf '\\\\033[?1000h\\\\033[?1006h'; cat -v\")"); page.keyboard.press("Enter"); page.wait_for_timeout(500)
+        def events():
+            return re.findall(r"\[<(\d+);\d+;(\d+)", re.sub(r"\s", "", text(page)))
+        drag(300, 200, 100, 215); left = events(); drag(100, 200, 200, 190); right = events()[len(left):]; drag(200, 200, 210, 300); down = events()[len(left) + len(right):]
+        cells = page.evaluate("[200 / cell.w, 100 / cell.w]")
+        got += [{b for b, _ in left} == {"67"}, len({y for _, y in left}) == 1, abs(len(left) - cells[0]) <= 1.5, {b for b, _ in right} == {"66"}, abs(len(right) - cells[1]) <= 1.5, {b for b, _ in down} == {"64"}]
+        check("a sideways swipe scrolls sideways, and only that", all(got), (got, len(left), len(right), cells, down))
+        page.tap("#keys >> text=^C"); page.evaluate("active.term.paste(\"stty echo icanon; printf '\\\\033[?1000l\\\\033[?1006l'; clear\")"); page.keyboard.press("Enter"); page.wait_for_timeout(300)
         # a phone keyboard: words are composed, corrected and deleted in the field
         page.evaluate("active.term.textarea.blur()")
         page.touchscreen.tap(150, 300)

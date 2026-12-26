@@ -45,7 +45,7 @@ Press the pin in it to keep the notes on top, in a small window over every sessi
 - **Pinned tabs** stay first and never move, and can't be closed by accident
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each
-- **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll, add to the home screen
+- **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll (sideways too, for the wide tables of Claude Code), add to the home screen
 
 **On a phone:**
 
