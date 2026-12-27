@@ -546,7 +546,7 @@ class Tab {
     const scratch = buf.getNullCell(), side = buf.getNullCell();
     this.drawnCursor = false;
     this.readLinks();
-    const mirror = autoRtl ? mirrored(this.texts) : [];
+    const bars = autoRtl ? barRows(this.texts) : [], mirror = autoRtl ? mirrored(this.texts, bars) : [];
     for (let y = 0; y < rows; y++) {
       const line = buf.getLine(buf.viewportY + y), cells = [];
       let key = "";
@@ -568,13 +568,14 @@ class Tab {
       // The cursor keeps blanks before it, so its row depends on its column.
       if (y === curY) key += "@" + curX;
       if (mirror[y]) key += "<";
+      if (bars[y]) key += "|";
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
       // The dot of a running step blinks.
       const rest = cells.slice(1).map(x => x.c).join(""), dot = /^[●⏺]$/.test(cells[0]?.c);
       const blink = !dot && cells[0]?.c === " " && this.rows[y].dotted === rest;
       this.rows[y].dotted = dot || blink ? rest : null;
-      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y]);
+      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y], bars[y]);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
     // Spaces always keep one width and finished words never move. A piece that is too wide first
@@ -593,9 +594,9 @@ class Tab {
     this.placeCursor(curX, curY);
     this.follow();
   }
-  drawRow(row, cells, curX, fresh, blink, mirror) {
+  drawRow(row, cells, curX, fresh, blink, mirror, bars) {
     row.textContent = ""; row.map = []; row.lines = [];
-    const pieces = autoRtl ? splitRow(cells, blink, mirror) : leftToRight(cells, 0, cells.length);
+    const pieces = autoRtl ? splitRow(cells, blink, mirror, bars) : leftToRight(cells, 0, cells.length);
     for (const p of pieces) {
       if (!p.rtl) { this.spans(row, cells, p.from, p.to, row, true); continue; }
       const box = document.createElement("b"), inner = document.createElement("i");

@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks, mirrored, turnedArrows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, mirrored, turnedArrows, barRows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { Track } = require(S + "track.js");
 const cells = s => [...s].map(c => ({ c, w: 1 }));
@@ -45,6 +45,15 @@ test("columns of a Persian block go from right to left", () => {
   const s = "  نام   status   سرور   ", p = splitRow(cells(s), false, true), n = [...s].length;
   assert.deepEqual(p.map(q => [...s].slice(q.from, q.to).join("").trim()), ["", "نام", "status", "سرور"]);
   assert.deepEqual(p.slice(1).map(q => n - q.to - q.shift), [0, 6, 15]);              // free columns on the right
+});
+test("a pipe in a sentence is not a border", () => {
+  const line = "- نصبش با curl | sh است.";
+  assert.deepEqual(rtl(line), [line]);
+  assert.deepEqual(barRows(["متن", line, "| sh است.", ""]), [false, false, false, false]);
+  assert.deepEqual(barRows(["| نام | سن |"]), [true]);
+  assert.deepEqual(barRows([" نام  | سن", "------+----", " می\u200cشد | ۲۰", "(1 row)"]), [true, false, true, false]);
+  const row = " علی | ۲۰", p = splitRow(cells(row), false, false, true).filter(q => q.rtl);
+  assert.deepEqual(p.map(q => row.slice(q.from, q.to).trim()), ["علی", "۲۰"].filter(t => isRtl(t)));
 });
 test("arrows point to the next word", () => {
   const turned = s => turnedArrows([...s]).size;

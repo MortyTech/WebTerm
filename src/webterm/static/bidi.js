@@ -72,15 +72,25 @@ function leftToRight(cells, from, to) {
   return out;
 }
 
+// "|" is a border in a table, but only a sign in a sentence with a command such as curl | sh.
+// It is a border when the row looks like "| a | b |", or when a row next to it has "|" or "+" in the same column.
+// lines: the text of every row -> for every row, whether its "|" are borders.
+function barRows(lines) {
+  const rows = lines.map(l => [...l.replace(/[\p{M}\u200b-\u200f]/gu, "")]);     // these take no column
+  return rows.map((row, y) => row.includes("|") && (/^\s*\|.*\|/.test(lines[y]) ||
+    row.some((c, x) => c === "|" && [rows[y - 1], rows[y + 1]].some(r => r?.[x] === "|" || r?.[x] === "+"))));
+}
+const isRule = (c, bars) => RULE.test(c) && (bars || c !== "|");
+
 // Text in columns with only blanks between them, like "رفت:    کاربر → Loxi   (IP مقصد)". When each such line
 // of a block begins in Persian, the whole block is read from the right: its first column belongs there.
 // lines: the text of every row -> for every row, whether its columns go from right to left.
-function mirrored(lines) {
+function mirrored(lines, bars = barRows(lines)) {
   const out = lines.map(() => false);
   for (let y = 0; y < lines.length; y++) {
     const from = y, rows = [];
     let all = true;
-    for (; y < lines.length && lines[y].trim() && ![...lines[y]].some(c => RULE.test(c)); y++) {
+    for (; y < lines.length && lines[y].trim() && ![...lines[y]].some(c => isRule(c, bars[y])); y++) {
       const [first, ...more] = lines[y].trim().split(/ {3,}/);
       if (!more.length) continue;
       rows.push(y);
@@ -108,7 +118,8 @@ function turnedArrows(texts) {
 // cells: [{c: text, w: width, k: style key}] -> [{from, to, rtl}] (cell indexes)
 // mirror: the columns go from right to left. Then every piece has a shift: how many columns it moves to the right.
 // blink: the row began with a dot a moment ago, which is only off for now. Its text must not move.
-function splitRow(cells, blink = false, mirror = false) {
+// bars: "|" is a border in this row.
+function splitRow(cells, blink = false, mirror = false, bars = false) {
   if (mirror) return mirrorRow(cells, blink);
   const out = [];
   const push = (from, to, rtl) => { if (to > from) rtl ? out.push({ from, to, rtl, line: true }) : out.push(...leftToRight(cells, from, to)); };
@@ -116,14 +127,14 @@ function splitRow(cells, blink = false, mirror = false) {
   let i = 0;
   while (i < cells.length) {
     let start = i;
-    while (!(blink && i === 0) && i < cells.length && (cells[i].c === " " || RULE.test(cells[i].c))) i++;
+    while (!(blink && i === 0) && i < cells.length && (cells[i].c === " " || isRule(cells[i].c, bars))) i++;
     push(start, i, false);
     if (i >= cells.length) break;
     // A piece ends at a border, or where a gap of 3+ blanks is followed by text.
     start = i;
     let blanks = 0;
     for (; i < cells.length; i++) {
-      if (RULE.test(cells[i].c)) break;
+      if (isRule(cells[i].c, bars)) break;
       if (cells[i].c === " ") { blanks++; continue; }
       if (blanks >= 3) break;
       blanks = 0;
@@ -159,4 +170,4 @@ function mirrorRow(cells, blink) {
   });
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns, mirrored, turnedArrows };
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns, mirrored, turnedArrows, barRows };
