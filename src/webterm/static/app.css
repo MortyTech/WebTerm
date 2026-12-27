@@ -48,7 +48,7 @@ header button[aria-pressed=true]{color:var(--accent)}
 .r>b.rtl{direction:rtl;text-align:right}
 .r>b>i{font-style:normal;display:inline-block;transform-origin:right}
 .r>b.rtl span{unicode-bidi:normal}
-.cursor{position:absolute;pointer-events:none;width:2px;background:var(--fg)}
+.cursor{position:absolute;z-index:1;pointer-events:none;width:2px;background:var(--fg)}
 .screen:not(.live) .cursor{opacity:.45}
 /* Under the note, half of the first line would look out. */
 .grid:has(.note) :is(.cursor,.cursor + .r){visibility:hidden}

@@ -546,6 +546,7 @@ class Tab {
     const scratch = buf.getNullCell(), side = buf.getNullCell();
     this.drawnCursor = false;
     this.readLinks();
+    const mirror = autoRtl ? mirrored(this.texts) : [];
     for (let y = 0; y < rows; y++) {
       const line = buf.getLine(buf.viewportY + y), cells = [];
       let key = "";
@@ -566,13 +567,14 @@ class Tab {
       }
       // The cursor keeps blanks before it, so its row depends on its column.
       if (y === curY) key += "@" + curX;
+      if (mirror[y]) key += "<";
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
       // The dot of a running step blinks.
       const rest = cells.slice(1).map(x => x.c).join(""), dot = /^[●⏺]$/.test(cells[0]?.c);
       const blink = !dot && cells[0]?.c === " " && this.rows[y].dotted === rest;
       this.rows[y].dotted = dot || blink ? rest : null;
-      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink);
+      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y]);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
     // Spaces always keep one width and finished words never move. A piece that is too wide first
@@ -591,13 +593,15 @@ class Tab {
     this.placeCursor(curX, curY);
     this.follow();
   }
-  drawRow(row, cells, curX, fresh, blink) {
+  drawRow(row, cells, curX, fresh, blink, mirror) {
     row.textContent = ""; row.map = []; row.lines = [];
-    const pieces = autoRtl ? splitRow(cells, blink) : leftToRight(cells, 0, cells.length);
+    const pieces = autoRtl ? splitRow(cells, blink, mirror) : leftToRight(cells, 0, cells.length);
     for (const p of pieces) {
       if (!p.rtl) { this.spans(row, cells, p.from, p.to, row, true); continue; }
       const box = document.createElement("b"), inner = document.createElement("i");
       box.className = "rtl";
+      // Only drawn in another place: the text on the page stays in its order, for copying on a phone.
+      if (p.shift) { box.style.position = "relative"; box.style.left = p.shift * cell.w + "px"; }
       box.style.width = cells.slice(p.from, p.to).reduce((n, x) => n + x.w, 0) * cell.w + "px";
       const last = cells[p.to - 1];
       if (p.line) row.lines.push([cells[p.from].x, last.x + last.w]);
@@ -605,7 +609,7 @@ class Tab {
       while (end > p.from && cells[end - 1].c === " " && cells[end - 1].bg === last.bg && cells[end - 1].plain && cells[end - 1].x >= curX) end--;
       if (last.bg) box.style.background = last.bg;
       let free = p.from;       // blank columns before the piece, keeping a small gap
-      while (free > 0 && p.from - free < 2 && cells[free - 1].c === " " && cells[free - 1].plain) free--;
+      while (p.shift === undefined && free > 0 && p.from - free < 2 && cells[free - 1].c === " " && cells[free - 1].plain) free--;
       box.blank = Math.max(0, p.from - free - 0.3);
       box.words = this.spans(inner, cells, p.from, end, row, false);
       // The box paints this color in the exact height of the row; larger letters would not.
@@ -615,7 +619,8 @@ class Tab {
   }
   // Off the grid, a span ends after each space, so that every space can have its own width.
   spans(parent, cells, from, to, row, grid) {
-    const words = [], marks = grid ? new Set() : ltrMarks(cells.slice(from, to).map(x => x.c));
+    const texts = cells.slice(from, to).map(x => x.c), words = [], marks = grid ? new Set() : ltrMarks(texts);
+    if (!grid) for (const i of turnedArrows(texts)) cells[from + i].css += "display:inline-block;transform:scaleX(-1);";
     for (let i = from; i < to;) {
       const start = i, css = cells[i].css;
       // On the grid, wide and unusual characters get their exact cell width.

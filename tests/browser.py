@@ -577,6 +577,16 @@ finally:
         got += [hidden.evaluate("active.open()"), size() == whole]      # loaded in the background: connected, with the old size
         check("a page without a size does not shrink the session", got == [True] * 6, (got, whole, size()))
         hidden.close()
+        # Columns made with blanks, in Persian: from right to left, and the arrows point to the next word.
+        flow = Path(folder) / "flow"
+        flow.write_text("  مسیر DSR\n\n  رفت:     کاربر → Loxi → نود   (IP مقصد همان IP لودبالانسر می‌ماند)\n  برگشت:   نود → مستقیم اینترنت   (با IP لودبالانسر به‌عنوان فرستنده)\n\n  Settings → Users\n")
+        page.evaluate("p => active.term.paste('clear; cat ' + p)", str(flow)); page.keyboard.press("Enter"); page.wait_for_timeout(600)
+        got = page.evaluate("""() => active.rows.filter(r => /رفت|برگشت/.test(r.textContent)).map(r => { const edge = active.grid.getBoundingClientRect().left + active.term.cols * cell.w;
+          return { right: [...r.querySelectorAll('b.rtl i')].map(i => +((edge - i.getBoundingClientRect().right) / cell.w).toFixed(1)), left: [...r.querySelectorAll('b.rtl i')].map(i => i.getBoundingClientRect().left),
+            text: r.textContent.trim().split(/ {2,}/)[0], arrows: [...r.querySelectorAll('span')].filter(s => s.style.transform === 'scaleX(-1)').map(s => s.textContent).join('') }; })""")
+        shot(page, "../.work/flow.png")
+        check("Persian columns go from right to left", len(got) == 2 and all(g["right"][0] == 0 and g["right"][1] == 9 and g["left"] == sorted(g["left"], reverse=True) for g in got) and [g["arrows"] for g in got] == ["→→", "→"], got)
+        check("an arrow in English stays", page.evaluate("active.rows.find(r => /Settings/.test(r.textContent)).querySelector('[style*=scaleX]') === null"))
         # The menu of a tab: pin, rename, color.
         pinned = browser.new_page(viewport={"width": 1000, "height": 520}, device_scale_factor=2)
         pinned.on("pageerror", lambda e: errors.append(str(e)))

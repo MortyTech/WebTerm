@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, mirrored, turnedArrows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { Track } = require(S + "track.js");
 const cells = s => [...s].map(c => ({ c, w: 1 }));
@@ -36,6 +36,19 @@ test("every column belongs to exactly one piece", () => {
     for (const p of splitRow(cells(s))) { assert.equal(p.from, at); at = p.to; }
     assert.equal(at, [...s].length);
   }
+});
+test("columns of a Persian block go from right to left", () => {
+  const two = ["  رفت:     کاربر → Loxi   (IP مقصد)", "  برگشت:   نود → اینترنت"];
+  assert.deepEqual(mirrored(["", ...two, "", "نام   status"]), [false, true, true, false, true]);
+  assert.deepEqual(mirrored([...two, "nginx   خاموش"]), [false, false, false]);       // a table that begins in English
+  assert.deepEqual(mirrored(["│ نام   وضعیت │", "❯ سلام   دنیا", "یک خط ساده"]), [false, false, false]);
+  const s = "  نام   status   سرور   ", p = splitRow(cells(s), false, true), n = [...s].length;
+  assert.deepEqual(p.map(q => [...s].slice(q.from, q.to).join("").trim()), ["", "نام", "status", "سرور"]);
+  assert.deepEqual(p.slice(1).map(q => n - q.to - q.shift), [0, 6, 15]);              // free columns on the right
+});
+test("arrows point to the next word", () => {
+  const turned = s => turnedArrows([...s]).size;
+  assert.deepEqual(["کاربر → Loxi → نود", "منوی File → Save رو بزن", "۱ → ۲", "نسخه v1 → v2", "a ← ب"].map(turned), [2, 0, 1, 0, 0]);
 });
 test("links", () => {
   const pad = s => s.padEnd(40);

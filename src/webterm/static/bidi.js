@@ -72,9 +72,44 @@ function leftToRight(cells, from, to) {
   return out;
 }
 
+// Text in columns with only blanks between them, like "رفت:    کاربر → Loxi   (IP مقصد)". When each such line
+// of a block begins in Persian, the whole block is read from the right: its first column belongs there.
+// lines: the text of every row -> for every row, whether its columns go from right to left.
+function mirrored(lines) {
+  const out = lines.map(() => false);
+  for (let y = 0; y < lines.length; y++) {
+    const from = y, rows = [];
+    let all = true;
+    for (; y < lines.length && lines[y].trim() && ![...lines[y]].some(c => RULE.test(c)); y++) {
+      const [first, ...more] = lines[y].trim().split(/ {3,}/);
+      if (!more.length) continue;
+      rows.push(y);
+      all &&= RTL.test(first.match(/\p{L}/u)?.[0]) && isRtl(first) && !MARKER.test(first + " ");
+    }
+    if (all) for (const n of rows) out[n] = true;
+  }
+  return out;
+}
+
+// → means "then". Between Persian words the next one is on the left, so there it must point to the left.
+// Between two English words, which stay from left to right, it is right as it is.
+function turnedArrows(texts) {
+  const latin = c => /\p{L}/u.test(c) && !RTL.test(c), digit = c => /[0-9\u06f0-\u06f9]/.test(c), out = new Set();
+  texts.forEach((c, i) => {
+    if (!/^[→⇒⟶⟹➔➜➡⇨]/.test(c)) return;
+    let a = i - 1, b = i + 1;
+    while (a >= 0 && (digit(texts[a]) || !/\p{L}/u.test(texts[a]))) a--;
+    while (b < texts.length && !digit(texts[b]) && !/\p{L}/u.test(texts[b])) b++;
+    if (!(a >= 0 && latin(texts[a]) && b < texts.length && (digit(texts[b]) || latin(texts[b])))) out.add(i);
+  });
+  return out;
+}
+
 // cells: [{c: text, w: width, k: style key}] -> [{from, to, rtl}] (cell indexes)
+// mirror: the columns go from right to left. Then every piece has a shift: how many columns it moves to the right.
 // blink: the row began with a dot a moment ago, which is only off for now. Its text must not move.
-function splitRow(cells, blink = false) {
+function splitRow(cells, blink = false, mirror = false) {
+  if (mirror) return mirrorRow(cells, blink);
   const out = [];
   const push = (from, to, rtl) => { if (to > from) rtl ? out.push({ from, to, rtl, line: true }) : out.push(...leftToRight(cells, from, to)); };
   if (!cells.some(x => RTL.test(x.c))) return [{ from: 0, to: cells.length, rtl: false }];
@@ -108,4 +143,20 @@ function splitRow(cells, blink = false) {
   }
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns };
+function mirrorRow(cells, blink) {
+  const starts = [], blank = i => cells[i].c === " ";
+  for (let i = 0, blanks = 3; i < cells.length; i++) {
+    if (blank(i)) { blanks++; continue; }
+    if (blanks >= 3 || !starts.length) starts.push(i);
+    blanks = 0;
+  }
+  if (blink) starts[0] = 0;
+  const width = (a, b) => cells.slice(a, b).reduce((n, x) => n + x.w, 0);
+  const out = starts[0] ? [{ from: 0, to: starts[0], rtl: false }] : [];
+  starts.forEach((from, n) => {
+    const to = starts[n + 1] ?? cells.length;
+    out.push({ from, to, rtl: true, line: true, shift: width(to, cells.length) - width(starts[0], from) });
+  });
+  return out;
+}
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns, mirrored, turnedArrows };
