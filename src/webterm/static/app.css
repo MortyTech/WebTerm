@@ -25,7 +25,8 @@ header button[aria-pressed=true]{color:var(--accent)}
 .tab:hover{background:var(--hover)}
 .tab.on{background:var(--tab-on);color:var(--fg)}
 .tab button{color:inherit}
-.tab .name{min-width:150px;max-width:260px;height:100%;padding:0 14px;text-align:start;overflow:hidden;text-overflow:ellipsis}
+.tab .name{min-width:150px;max-width:260px;height:100%;padding:0;text-align:start}
+.tab .name span{display:block;padding:0 14px;line-height:35px;overflow:hidden;text-overflow:ellipsis}
 .tab .name:hover{background:none}
 .tab .x{width:28px;height:28px;margin-right:5px;padding:0;font-size:17px;line-height:1}
 .tab .x:hover{background:#7a3434;color:#fff}

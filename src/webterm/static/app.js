@@ -1095,6 +1095,39 @@ $("tabs").addEventListener("wheel", e => {
   el.scrollLeft += Math.sign(e.deltaY) * (now - tabsWheelAt > 120 ? Math.max(size, 80) : size);
   tabsWheelAt = now;
 }, { passive: false });
+// Dragging a tab: it takes the place of the one under the mouse. Near an end of the tabs they scroll, the
+// closer to it the faster, so that a tab can be brought to a place that is not visible.
+let pull = null;            // the last place of the mouse, while the tabs scroll
+function placeTab(x) {
+  const bar = $("tabs").getBoundingClientRect(), all = [...$("tabs").children];
+  x = Math.min(Math.max(x, bar.left + 1), bar.right - 1);
+  const n = all.findIndex(d => { const r = d.getBoundingClientRect(); return x >= r.left && x < r.right; }), t = tabs[n];
+  if (!t || t === dragged || pins[t.name]) return;
+  const r = all[n].getBoundingClientRect(), after = x > r.left + r.width / 2, el = all[tabs.indexOf(dragged)];
+  tabs.splice(tabs.indexOf(dragged), 1);
+  tabs.splice(tabs.indexOf(t) + after, 0, dragged);
+  after ? all[n].after(el) : all[n].before(el);
+}
+function pullTabs(now) {
+  // Browsers repeat dragover while the mouse rests. Without it the mouse has left the page.
+  if (!dragged || !pull || now - pull.at > 700) { pull = null; return; }
+  const el = $("tabs"), bar = el.getBoundingClientRect(), edge = Math.min(70, bar.width / 4);
+  const deep = Math.min(1, Math.max(0, 1 - (pull.x - bar.left) / edge)) - Math.min(1, Math.max(0, 1 - (bar.right - pull.x) / edge));
+  const before = el.scrollLeft;
+  if (deep) el.scrollLeft -= Math.sign(deep) * (200 + 900 * Math.abs(deep)) * Math.min(now - pull.drawn, 50) / 1000;
+  pull.drawn = now;
+  if (el.scrollLeft !== before) placeTab(pull.x);
+  requestAnimationFrame(pullTabs);
+}
+document.addEventListener("dragover", e => {
+  if (!dragged) return;
+  if (e.clientY > $("tabs").getBoundingClientRect().bottom + 30) { pull = null; return; }
+  e.preventDefault();
+  const now = performance.now();
+  if (!pull) { pull = { drawn: now }; requestAnimationFrame(pullTabs); }
+  pull.x = e.clientX; pull.at = now;
+  placeTab(e.clientX);
+});
 function drawTabs() {
   if (dragged) return;      // redrawn when the drag ends
   $("tabs").replaceChildren(...tabs.map((t, i) => {
@@ -1102,6 +1135,9 @@ function drawTabs() {
     d.className = "tab" + (t === active && !noting ? " on" : "");
     const name = button(t.name, "", e => clickTab(t, e));
     name.className = "name"; name.dir = "auto";
+    // Firefox drags a button only by what is in it, not by its padding: so the text fills the button.
+    const label = document.createElement("span");
+    label.textContent = t.name; name.replaceChildren(label);
     name.setAttribute("role", "tab"); name.setAttribute("aria-selected", t === active);
     const x = button("×", `Close ${t.name} (the session keeps running)`, () => t.close());
     x.className = "x";
@@ -1112,17 +1148,7 @@ function drawTabs() {
     d.oncontextmenu = e => { e.preventDefault(); pickColor(t, e.clientX, e.clientY + 8); };
     d.draggable = !pins[t.name];         // a pinned tab stays where it is, also when another one is dragged over it
     d.ondragstart = e => { dragged = t; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-webterm-tab", t.id); d.classList.add("drag"); };
-    d.ondragover = e => {
-      if (!dragged) return;
-      e.preventDefault();
-      if (dragged === t || pins[t.name]) return;
-      const r = d.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
-      const el = $("tabs").querySelector(".drag");
-      tabs.splice(tabs.indexOf(dragged), 1);
-      tabs.splice(tabs.indexOf(t) + after, 0, dragged);
-      after ? d.after(el) : d.before(el);
-    };
-    d.ondragend = () => { dragged = null; save(); drawTabs(); };
+    d.ondragend = () => { dragged = pull = null; save(); drawTabs(); };
     const state = t.alert || (t.state === "ask" ? "ask" : t.state === "busy" ? "busy" : "");
     if (state) {
       const dot = document.createElement("span"), label = { busy: "Claude is working", done: "Claude has finished", ask: "Claude needs your answer" }[state];

@@ -32,6 +32,25 @@ def enter(page, app):
     page.wait_for_selector("#menu .row")
 
 
+def many_tabs(page, app):
+    """Drags the first of six tabs to the end and back: did they scroll, the two orders, and is the drag over."""
+    enter(page, app)
+    page.evaluate("async () => { await refresh(); for (const s of sessions.filter(s => s.name.startsWith('many')).sort((a, b) => a.name < b.name ? -1 : 1)) openSession(s.id); }")
+    page.wait_for_timeout(500)
+    page.evaluate("$('tabs').scrollLeft = 0")
+    order = lambda: page.evaluate("tabs.map(t => +t.name.slice(4))")
+    bar = page.locator("#tabs").bounding_box()
+    left, right, y = bar["x"] + 60, bar["x"] + bar["width"], bar["y"] + 18
+    got = [page.evaluate("$('tabs').scrollWidth > $('tabs').clientWidth + 200")]
+    for start, end in ((left, right - 8), (right - 60, bar["x"] + 8)):
+        page.mouse.move(start, y); page.mouse.down(); page.mouse.move(end, y, steps=25)
+        for n in range(30):
+            page.mouse.move(end + n % 2, y); page.wait_for_timeout(100)
+        page.mouse.up(); page.wait_for_timeout(200)
+        got.append(order())
+    return got + [page.evaluate("dragged === null && pull === null && $('tabs').scrollLeft === 0")]
+
+
 def cell_h(page):
     return page.evaluate("cell.h")
 
@@ -634,6 +653,14 @@ finally:
         pinned.evaluate("drawTabs()"); got.append(at())
         check("the mouse wheel moves the tabs", most > 80 and got == [0, 80, most, 0, 30, 30], (got, most))
         pinned.close()
+        # A tab dragged to an end of the tabs scrolls them, so it can go to a place that was not visible.
+        for n in range(6): app.tmux("new-session", "-d", "-s", f"many{n}", "-c", "/", "sleep 300")
+        many = browser.new_page(viewport={"width": 700, "height": 520})
+        many.on("pageerror", lambda e: errors.append(str(e)))
+        got = many_tabs(many, app)
+        check("a dragged tab scrolls the tabs at both ends", got[0] and got[1:] == [[1, 2, 3, 4, 5, 0], [0, 1, 2, 3, 4, 5], True], got)
+        many.close()
+        for n in range(6): app.tmux("kill-session", "-t", f"=many{n}")
         # The message box of Claude Code: its own selection, which can be deleted and replaced.
         fake = Path(__file__).with_name("fake_claude.py")
         app.tmux("new-session", "-d", "-s", "box", "-x", "100", "-y", "20", f"exec bash -c \"exec -a claude {sys.executable} {fake}\"")
