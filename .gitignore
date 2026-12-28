@@ -4,3 +4,5 @@ dist/
 .venv/
 .work/
 .pytest_cache/
+/data/
+/live/
