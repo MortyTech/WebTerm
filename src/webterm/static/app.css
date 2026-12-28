@@ -127,14 +127,14 @@ html,body{overscroll-behavior:none}
 #toast{white-space:pre-line}
 #notes{position:absolute;inset:0;z-index:3;background:var(--bg)}
 #note-page{isolation:isolate;position:relative;background:var(--bg);height:100%;overflow:auto}
-#note-bar{position:absolute;z-index:1;top:6px;right:14px}
+#note-bar{position:absolute;z-index:1;top:6px;right:14px;display:flex;flex-direction:column;gap:4px}
 #note-bar button{color:var(--dim);background:var(--panel)}
-#notes:not(.float) #note-text{padding-right:60px}      /* room for the pin */
+#notes:not(.float) #note-text{padding-right:60px}      /* room for the buttons */
 #notes:not(.float) :is(#note-title,#note-tools,#note-close){display:none}
 /* The notes in a small window over the terminal. It is solid while you write in it. */
 #notes.float{inset:auto;color:var(--fg);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0006;opacity:var(--opacity)}
 #notes.float:has(#note-text:focus){opacity:1}
-#notes.float #note-bar{position:static;flex:none;display:flex;align-items:center;gap:2px;height:28px;padding:0 4px 0 10px;background:var(--bar);border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+#notes.float #note-bar{position:static;flex:none;flex-direction:row;align-items:center;gap:2px;height:28px;padding:0 4px 0 10px;background:var(--bar);border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
 #notes.float #note-bar button{padding:1px 6px;font-size:12px;background:none}
 #notes.float #note-bar button:hover{background:var(--hover)}
 #note-title{flex:1;min-width:0;overflow:hidden;color:var(--dim);font-size:12px}

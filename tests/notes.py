@@ -68,6 +68,23 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
     g.mouse.click(e[0]+20,e[1]+14); g.click("#colors [title='Color 3']"); ok("a click on the bar colors it",css("#note-page","backgroundColor")=="rgb(227, 211, 65)" and box()==e,css("#note-page","backgroundColor"))
     g.reload(); g.wait_for_timeout(1200); ok("all remembered",box()==e and css("#note-page","backgroundColor")=="rgb(227, 211, 65)" and css("#notes","opacity")=="0.6",box())
     g.click("#note-float"); g.wait_for_timeout(200); ok("back to the whole page",css("#note-page","backgroundColor")==dark and css("#notes","opacity")=="1" and box()[2]==1000,box()); g.click("#note"); g.wait_for_timeout(200)
+    # Struck out with the button, here and in the small window. The file has ~~ around it, the page does not.
+    g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); g.evaluate("notes.editor.replace('خرید نان و شیر\\nسوییچ --output رو تست کن\\nlast line')")
+    struck=lambda q=None:(q or g).evaluate("[...document.querySelectorAll('#note-text s')].map(s => s.textContent)"); pick=lambda *p:g.evaluate("([a,b,c,d]) => getSelection().setBaseAndExtent(...notes.editor.point({line:a,col:b}), ...notes.editor.point({line:c,col:d}))",p)
+    plain=T(); shown=dom()
+    pick(0,5,0,9); g.click("#note-strike"); got=[T().split("\n")[0],struck(),g.evaluate("getSelection().toString()")]
+    ok("the button strikes the selected text out",got==["خرید ~~نان~~ و شیر",["نان"],"نان "] and dom()==shown,got)
+    g.click("#note-strike"); a=T(); K(main+"+Shift+x"); c=struck(); K(main+"+z"); e=T(); K(main+"+Shift+z"); ok("off again, the key, undo and redo",a==plain==e and c==["نان"]==struck(),[a,c,e,struck()])
+    pick(0,8,0,8); g.keyboard.type("Q"); pick(0,6,0,6); g.keyboard.type("W"); K("Home"); got=[T().split("\n")[0]]; K(main+"+a"); K("Tab"); got.append(T().split("\n")[0]); K("Shift+Tab"); got.append(T().split("\n")[0])
+    ok("typing and Tab keep it",got==["خرید ~~نWان~~Q و شیر","\tخرید ~~نWان~~Q و شیر","خرید ~~نWان~~Q و شیر"],got)
+    g.click("#note-float"); g.wait_for_timeout(200); pick(1,0,2,4); g.click("#note-strike"); pick(0,1,0,1); g.click("#note-strike"); g.wait_for_timeout(900)
+    want="~~خرید نWانQ و شیر~~\n~~سوییچ --output رو تست کن~~\n~~last~~ line"; saved=json.loads(app.call("GET","/api/notes")[1])["text"]
+    ok("in the small window, over lines, and a line without a selection",T()==want==saved and "~" not in dom(),[T(),saved])
+    if len(sys.argv)>2: g.screenshot(path=f"{sys.argv[2]}/strike-{eng}.png")
+    q.wait_for_timeout(300); ok("the other page shows it",struck(q)==struck() and T(q)==want,[struck(q),struck()])
+    g.click("#note-float"); g.wait_for_timeout(200)
+    if len(sys.argv)>2: g.screenshot(path=f"{sys.argv[2]}/strike-page-{eng}.png")
+    K("Escape"); g.wait_for_timeout(200)
     if eng == "chromium":        # an input method, like the keyboard of a phone
         g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); g.keyboard.type("one"); K("Enter")
         cdp = ctx.new_cdp_session(g)

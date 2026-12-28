@@ -1,11 +1,30 @@
 "use strict";
+// Text that is struck out stands as ~~text~~ in the file, like in Markdown. The editor has the text without
+// these signs, and beside every line its strikes: a string of the same length with a 1 for each struck letter.
+function readStrikes(line) {
+  let text = "", struck = "", at = 0;
+  const add = (part, bit) => { text += part; struck += bit.repeat(part.length); };
+  for (const m of line.matchAll(/~~(?=[^\s~])(.*?[^\s~])~~/g)) { add(line.slice(at, m.index), "0"); add(m[1], "1"); at = m.index + m[0].length; }
+  add(line.slice(at), "0");
+  return [text, struck];
+}
+function writeStrikes(text, struck) {
+  let out = "", at = 0;
+  for (const m of struck.matchAll(/1+/g)) {
+    const part = text.slice(m.index, m.index + m[0].length), inner = part.replace(/^[\s~]+|[\s~]+$/g, "");
+    out += text.slice(at, m.index) + (inner ? part.replace(inner, () => `~~${inner}~~`) : part);
+    at = m.index + part.length;
+  }
+  out += text.slice(at);
+  return readStrikes(out)[0] === text ? out : text;       // never lose a letter, for example when the text itself has ~~
+}
 // The editor of the notes. The text is an array of lines, and every line is one <div> with its own
 // direction, chosen like a line of the terminal. The browser only shows it and moves the cursor: every
 // change is made here, so that the text on the page is always exactly the text that is saved.
 class NoteEditor {
   constructor(el, { rtl, changed }) {
     this.el = el; this.rtl = rtl; this.changed = changed;
-    this.lines = [""]; this.done = []; this.undone = [];
+    this.lines = [""]; this.struck = [""]; this.done = []; this.undone = [];
     el.contentEditable = "true"; el.spellcheck = false;
     el.addEventListener("beforeinput", e => this.input(e));
     el.addEventListener("input", () => { if (!this.composing) this.sync(true); else this.sync(false); });
@@ -72,11 +91,12 @@ class NoteEditor {
     }
     this.marks.replaceChildren(...bars);
   }
-  get text() { return this.lines.join("\n"); }
+  get text() { return this.lines.map((t, n) => writeStrikes(t, this.struck[n])).join("\n"); }      // as in the file
   // From the server: keeps the cursor where it was, as far as possible.
   set(text) {
     const s = document.activeElement === this.el && this.selection();
-    this.lines = text.split("\n"); this.done = []; this.undone = [];
+    const read = text.split("\n").map(readStrikes);
+    this.lines = read.map(r => r[0]); this.struck = read.map(r => r[1]); this.done = []; this.undone = [];
     this.render();
     if (s) this.caret(s.b);
   }
@@ -88,12 +108,19 @@ class NoteEditor {
     div.dir = !rtl ? "ltr" : text.trim() ? (isRtl(text) && !SHELL.test(text) ? "rtl" : "ltr") : this.el.children[n - 1]?.dir || "ltr";
     const parts = [];
     let at = 0;
+    const piece = (from, to) => [...this.struck[n].slice(from, to).matchAll(/0+|1+/g)].map(m => {
+      const part = text.slice(from + m.index, from + m.index + m[0].length);
+      if (m[0][0] === "0") return part;
+      const s = document.createElement("s");
+      s.textContent = part;
+      return s;
+    });
     if (div.dir === "rtl") for (const { from, to } of ltrRuns(text.split(""))) {
-      if (from > at) parts.push(text.slice(at, from));
+      if (from > at) parts.push(...piece(at, from));
       const run = document.createElement("span");
-      run.dir = "ltr"; run.textContent = text.slice(from, to); parts.push(run); at = to;
+      run.dir = "ltr"; run.append(...piece(from, to)); parts.push(run); at = to;
     }
-    if (at < text.length) parts.push(text.slice(at));
+    if (at < text.length) parts.push(...piece(at, text.length));
     div.replaceChildren(...(text ? parts : [document.createElement("br")]));
   }
   // Places are { line, col }.
@@ -127,17 +154,21 @@ class NoteEditor {
     getSelection().collapse(...this.point({ line, col }));
     this.el.children[line].scrollIntoView({ block: "nearest" });
   }
-  slice(a, b) {
-    if (a.line === b.line) return this.lines[a.line].slice(a.col, b.col);
-    return [this.lines[a.line].slice(a.col), ...this.lines.slice(a.line + 1, b.line), this.lines[b.line].slice(0, b.col)].join("\n");
+  slice(a, b, of = this.lines) {
+    if (a.line === b.line) return of[a.line].slice(a.col, b.col);
+    return [of[a.line].slice(a.col), ...of.slice(a.line + 1, b.line), of[b.line].slice(0, b.col)].join("\n");
   }
   after(a, text) {
     const parts = text.split("\n");
     return { line: a.line + parts.length - 1, col: (parts.length === 1 ? a.col : 0) + parts.at(-1).length };
   }
-  // Puts text in the place of what is between a and b.
-  change(a, b, text) {
-    const fresh = (this.lines[a.line].slice(0, a.col) + text + this.lines[b.line].slice(b.col)).split("\n");
+  // The strikes of new text: it is struck only in the middle of struck text, not when it goes on after it.
+  strikes(text, before, after) { return text.replace(/[^\n]/g, before === "1" && after === "1" ? "1" : "0"); }
+  // Puts text with its strikes in the place of what is between a and b.
+  change(a, b, text, struck) {
+    const put = (of, part) => (of[a.line].slice(0, a.col) + part + of[b.line].slice(b.col)).split("\n");
+    const fresh = put(this.lines, text);
+    this.struck.splice(a.line, b.line - a.line + 1, ...put(this.struck, struck));
     const old = [...this.el.children].slice(a.line, b.line + 1), divs = fresh.map((_, n) => old[n] || document.createElement("div"));
     old.slice(fresh.length).forEach(d => d.remove());
     if (fresh.length > old.length) old.at(-1).after(...divs.slice(old.length));
@@ -148,32 +179,48 @@ class NoteEditor {
     this.mark();
   }
   // A change by the person: can be undone.
-  replace(text, range = this.selection()) {
+  replace(text, range = this.selection(), struck) {
     if (!range) return;
     text = text.replace(/\r\n?/g, "\n");
-    const { a, b } = range, removed = this.slice(a, b);
+    const { a, b } = range, removed = this.slice(a, b), was = this.slice(a, b, this.struck);
     if (!text && !removed) return;
-    this.change(a, b, text);
-    this.remember(a, removed, text);
+    struck ??= this.strikes(text, this.struck[a.line][a.col - 1], this.struck[b.line][b.col]);
+    this.change(a, b, text, struck);
+    this.remember(a, removed, text, was, struck);
     this.caret(this.after(a, text));
     this.changed();
   }
-  remember(a, removed, text) {
+  // was and struck: the strikes of the removed and of the new text.
+  remember(a, removed, text, was, struck) {
     const last = this.done.at(-1), now = performance.now(), end = last && this.after(last.a, last.text);
     this.undone = [];
     // Letters of one word are undone together.
-    if (last && now - last.at < 1500 && !removed && !last.removed && /^\S$/.test(text) && end.line === a.line && end.col === a.col) { last.text += text; last.at = now; return; }
-    this.done.push({ a, removed, text, at: now });
+    if (last && now - last.at < 1500 && !removed && !last.removed && /^\S$/.test(text) && end.line === a.line && end.col === a.col) { last.text += text; last.struck += struck; last.at = now; return; }
+    this.done.push({ a, removed, text, was, struck, at: now });
     if (this.done.length > 500) this.done.shift();
   }
   undo(back = true) {
     const step = (back ? this.done : this.undone).pop();
     if (!step) return;
-    const [out, into] = back ? [step.text, step.removed] : [step.removed, step.text];
-    this.change(step.a, this.after(step.a, out), into);
+    const [out, into, struck] = back ? [step.text, step.removed, step.was] : [step.removed, step.text, step.struck];
+    this.change(step.a, this.after(step.a, out), into, struck);
     (back ? this.undone : this.done).push({ ...step, at: 0 });
     this.caret(this.after(step.a, into));
     this.changed();
+  }
+  // Strikes the selected text out, or the line of the cursor. When all of it is struck, takes that away.
+  strike() {
+    const s = this.selection();
+    if (!s) return;
+    const none = s.a.line === s.b.line && s.a.col === s.b.col, { line } = s.a;
+    const { a, b } = none ? { a: { line, col: 0 }, b: { line, col: this.lines[line].length } } : s;
+    const text = this.slice(a, b), was = this.slice(a, b, this.struck);
+    if (!text.trim()) return;
+    const bit = [...was].some((c, n) => c === "0" && /\S/.test(text[n])) ? "1" : "0";
+    // Not the blanks at the ends of a line.
+    this.replace(text, { a, b }, text.split("\n").map(t => { const [m] = t.match(/\S(.*\S)?/) || [""], at = t.indexOf(m); return "0".repeat(at) + bit.repeat(m.length) + "0".repeat(t.length - at - m.length); }).join("\n"));
+    getSelection().setBaseAndExtent(...this.point(s.a), ...this.point(s.b));
+    this.repaint();
   }
   // Tab puts a tab at the cursor, or before every selected line. Shift+Tab takes one away from the start.
   tab(back) {
@@ -184,13 +231,15 @@ class NoteEditor {
     const last = b.line > a.line && !b.col ? b.line - 1 : b.line;      // the selection ends before this line
     const old = this.lines.slice(a.line, last + 1), fresh = old.map(t => back ? t.replace(/^(\t| {1,4})/, "") : t && "\t" + t);
     if (fresh.join("\n") === old.join("\n")) return;
-    this.replace(fresh.join("\n"), { a: { line: a.line, col: 0 }, b: { line: last, col: old.at(-1).length } });
+    this.replace(fresh.join("\n"), { a: { line: a.line, col: 0 }, b: { line: last, col: old.at(-1).length } },
+      this.struck.slice(a.line, last + 1).map((s, n) => back ? s.slice(old[n].length - fresh[n].length) : s && "0" + s).join("\n"));
     const moved = p => p.line > last ? p : { line: p.line, col: p.col && Math.max(0, p.col + fresh[p.line - a.line].length - old[p.line - a.line].length) };
     getSelection().setBaseAndExtent(...this.point(moved(a)), ...this.point(moved(b)));
   }
   key(e) {
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) { e.preventDefault(); return this.tab(e.shiftKey); }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.code === "KeyX" && e.shiftKey) { e.preventDefault(); return this.strike(); }
     if (e.code === "KeyZ" || e.code === "KeyY" && !e.metaKey) { e.preventDefault(); this.undo(e.code === "KeyZ" && !e.shiftKey); }
   }
   input(e) {
@@ -199,6 +248,7 @@ class NoteEditor {
     if (this.composing || e.isComposing || !e.cancelable || /Composition/.test(type)) return;
     e.preventDefault();
     if (type === "historyUndo" || type === "historyRedo") return this.undo(type === "historyUndo");
+    if (type === "formatStrikeThrough") return this.strike();
     const t = e.getTargetRanges?.()[0], a = t && this.place(t.startContainer, t.startOffset), b = t && this.place(t.endContainer, t.endOffset);
     const range = a && b ? { a, b } : this.selection();
     if (type.startsWith("delete")) return this.replace("", range);
@@ -207,13 +257,15 @@ class NoteEditor {
   }
   // Takes over what the browser itself changed on the page.
   sync(draw) {
-    const seen = [...this.el.childNodes].flatMap(n => n.textContent.split("\n")), now = (seen.length ? seen : [""]).join("\n"), was = this.text;
+    const seen = [...this.el.childNodes].flatMap(n => n.textContent.split("\n")), now = (seen.length ? seen : [""]).join("\n"), was = this.lines.join("\n");
     if (now !== was) {
       let start = 0, end = 0;
       while (start < was.length && was[start] === now[start]) start++;
       while (end < was.length - start && end < now.length - start && was.at(-1 - end) === now.at(-1 - end)) end++;
       const before = was.slice(0, start).split("\n");
-      this.remember({ line: before.length - 1, col: before.at(-1).length }, was.slice(start, was.length - end), now.slice(start, now.length - end));
+      const all = this.struck.join("\n"), stop = was.length - end, fresh = now.slice(start, now.length - end), struck = this.strikes(fresh, all[start - 1], all[stop]);
+      this.remember({ line: before.length - 1, col: before.at(-1).length }, was.slice(start, stop), fresh, all.slice(start, stop), struck);
+      this.struck = (all.slice(0, start) + struck + all.slice(stop)).split("\n");
       this.lines = now.split("\n");
       this.changed();
     }
@@ -290,4 +342,4 @@ class Notes {
     finally { this.busy = false; }
   }
 }
-if (typeof module !== "undefined") module.exports = { NoteEditor, Notes };
+if (typeof module !== "undefined") module.exports = { NoteEditor, Notes, readStrikes, writeStrikes };

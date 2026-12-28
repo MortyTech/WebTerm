@@ -979,6 +979,8 @@ async function showNotes(on, floating = float.on, focus = true) {
 function closeNotes() { showNotes(false); active?.fit(); active?.term.focus(); }
 $("note").onclick = () => $("notes").hidden ? showNotes(true) : closeNotes();
 $("note-close").onclick = closeNotes;
+$("note-strike").onmousedown = e => e.preventDefault();      // the text stays selected
+$("note-strike").onclick = () => notes.editor.strike();
 $("note-float").onclick = () => showNotes(true, !float.on);
 for (const [id, by] of [["note-smaller", -1], ["note-bigger", 1]]) $(id).onclick = () => { float.size = Math.max(7, Math.min(28, float.size + by)); keepFloat(); fitNotes(); };
 $("note-opacity").oninput = e => { float.opacity = +e.target.value; keepFloat(); fitNotes(); };

@@ -3,6 +3,7 @@ const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
 const { splitRow, isRtl, ltrMarks, mirrored, turnedArrows, barRows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
+const { readStrikes, writeStrikes } = require(S + "notes.js");
 const { Track } = require(S + "track.js");
 const cells = s => [...s].map(c => ({ c, w: 1 }));
 const rtl = s => splitRow(cells(s)).filter(p => p.rtl).map(p => [...s].slice(p.from, p.to).join("").trim());
@@ -54,6 +55,13 @@ test("a pipe in a sentence is not a border", () => {
   assert.deepEqual(barRows([" نام  | سن", "------+----", " می\u200cشد | ۲۰", "(1 row)"]), [true, false, true, false]);
   const row = " علی | ۲۰", p = splitRow(cells(row), false, false, true).filter(q => q.rtl);
   assert.deepEqual(p.map(q => row.slice(q.from, q.to).trim()), ["علی", "۲۰"].filter(t => isRtl(t)));
+});
+test("struck text in the file of the notes", () => {
+  assert.deepEqual(readStrikes("a ~~bc~~ d"), ["a bc d", "001100"]);
+  for (const s of ["", "~~نان~~ و ~~شیر~~", "~~~~~~~~", "a ~~ b ~~ c", "x~~y", "~/a ~~b~~"]) assert.equal(writeStrikes(...readStrikes(s)), s);
+  assert.equal(writeStrikes("a b  c", "011100"), "a ~~b~~  c");
+  assert.equal(writeStrikes("a~~b", "1111"), "a~~b");                        // it would read as another text
+  assert.equal(readStrikes(writeStrikes("~/x", "111"))[0], "~/x");
 });
 test("arrows point to the next word", () => {
   const turned = s => turnedArrows([...s]).size;
