@@ -1362,7 +1362,7 @@ function drawTabs() {
     if (pins[t.name]) { x.className = "x pin"; x.innerHTML = PIN; x.title = `Unpin ${t.name}`; x.setAttribute("aria-label", x.title); x.onclick = () => pin(t); }
     d.onmousedown = e => { if (e.button === 1) e.preventDefault(); };   // no auto-scroll
     d.onauxclick = e => { if (e.button === 1) { e.preventDefault(); if (!pins[t.name]) t.close(); } };
-    if (colors[t.name]) d.style.setProperty("--tab", colors[t.name]);
+    for (const el of [d, t.el]) el.style.setProperty("--tab", colors[t.name] || "");
     d.oncontextmenu = e => { e.preventDefault(); pickColor(t, e.clientX, e.clientY + 8); };
     d.draggable = !pins[t.name];         // a pinned tab stays where it is, also when another one is dragged over it
     d.ondragstart = e => { dragged = t; landing = null; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-webterm-tab", t.id); d.classList.add("drag"); };
