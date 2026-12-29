@@ -51,6 +51,69 @@ def many_tabs(page, app):
     return got + [page.evaluate("dragged === null && pull === null && $('tabs').scrollLeft === 0")]
 
 
+def side_by_side(page, app):
+    """Puts tabs side by side in every way. Gives (name, ok, info) for each check."""
+    enter(page, app)
+    page.evaluate("async () => { await refresh(); for (const s of sessions.filter(s => s.name.startsWith('many')).sort((a, b) => a.name < b.name ? -1 : 1)) openSession(s.id); select(tabs[0]); $('menu').hidePopover(); }")
+    page.wait_for_timeout(500)
+    def now():       # the layout in percent
+        return page.evaluate("Object.fromEntries(boxes(layout).filter(([t]) => t.id).map(([t, b]) => [t.name.slice(4), [b.x, b.y, b.w, b.h].map(n => Math.round(n * 100))]))")
+    area = page.locator("#screens").bounding_box()
+    def pull_down(n, fx, fy, keep=False):
+        b = page.locator(".tab .name").nth(n).bounding_box()
+        x, y = area["x"] + area["width"] * fx, area["y"] + area["height"] * fy
+        page.mouse.move(b["x"] + 50, b["y"] + 18); page.mouse.down(); page.mouse.move(b["x"] + 55, b["y"] + 24, steps=3)
+        page.mouse.move(x, y, steps=8); page.mouse.move(x + 1, y); page.wait_for_timeout(150)
+        aim = page.evaluate("$('aim').hidden ? null : ['left', 'top', 'width', 'height'].map(k => Math.round(parseFloat($('aim').style[k])))")
+        if not keep: page.mouse.up(); page.wait_for_timeout(300)
+        return aim
+    active = lambda: page.evaluate("active.name.slice(4)")
+    aim = pull_down(1, .95, .5)
+    yield ("a tab dropped on the right side", now() == {"0": [0, 0, 50, 100], "1": [50, 0, 50, 100]} and aim == [50, 0, 50, 100] and active() == "1", (now(), aim, active()))
+    pull_down(2, .97, .5)
+    yield ("a third one makes three even columns", now() == {"0": [0, 0, 33, 100], "1": [33, 0, 33, 100], "2": [67, 0, 33, 100]}, now())
+    page.wait_for_timeout(700)
+    size = lambda n: [int(v) for v in app.tmux("display", "-p", "-t", f"=many{n}:", "#{window_width} #{window_height}").split()]
+    want = page.evaluate("tabs.slice(0, 3).map(t => t.term.cols)"); got = [size(n)[0] for n in range(3)]
+    yield ("tmux has the size of each part", got == want and max(got) < page.evaluate("Math.floor(innerWidth / cell.w / 2.8)"), (got, want))
+    page.mouse.click(area["x"] + 100, area["y"] + 200); page.keyboard.type("echo in-first"); page.wait_for_timeout(500)
+    have = page.evaluate("tabs.slice(0, 3).map(t => t.rows.map(r => r.textContent).join('').includes('in-first'))")
+    yield ("a click chooses the part to type in", have == [True, False, False] and active() == "0", (have, active()))
+    page.keyboard.press("Control+4"); page.wait_for_timeout(200); one = now()
+    page.keyboard.press("Control+3"); page.wait_for_timeout(200)
+    yield ("a tab opens in the active part, a visible one is only chosen", set(one) == {"3", "1", "2"} and one["3"][0] == 0 and now() == one and active() == "2", (one, now(), active()))
+    app.tmux("send-keys", "-t", "=many1:", "echo from-outside", "Enter"); page.wait_for_timeout(400)
+    yield ("a part that is not active is drawn too", page.evaluate("tabs[1].rows.map(r => r.textContent).join('').includes('from-outside')"))
+    page.reload(); page.wait_for_timeout(1200)
+    yield ("the layout comes back after a reload", now() == one and active() == "2", (now(), active()))
+    line = page.locator(".divider").first.bounding_box(); x, y = line["x"] + 4, area["y"] + 300
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(area["x"] + area["width"] / 2, y, steps=6); page.wait_for_timeout(250); page.mouse.up(); page.wait_for_timeout(100)
+    wide = now(); page.mouse.dblclick(area["x"] + area["width"] / 2, y); page.wait_for_timeout(200)
+    yield ("the line resizes, a double click makes it even", wide["3"] == [0, 0, 50, 100] and now() == one, (wide, now()))
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(area["x"] + 5, y, steps=6); page.wait_for_timeout(250); page.mouse.up(); page.wait_for_timeout(300)
+    yield ("the line at an end closes that part", now() == {"1": [0, 0, 50, 100], "2": [50, 0, 50, 100]} and page.evaluate("tabs.length") == 6 and min(size(3)) > 20, (now(), size(3)))
+    aim = pull_down(1, .75, .5)
+    yield ("in the middle of another part they change places", now() == {"2": [0, 0, 50, 100], "1": [50, 0, 50, 100]}, (now(), aim))
+    pull_down(4, .25, .95)
+    yield ("a part is divided again, below", now() == {"2": [0, 0, 50, 50], "4": [0, 50, 50, 50], "1": [50, 0, 50, 100]}, now())
+    before = now(); pull_down(5, .8, .5, keep=True); page.keyboard.press("Escape"); page.mouse.up(); page.wait_for_timeout(300)
+    calm = page.evaluate("dragged === null && $('aim').hidden")
+    yield ("a drag that is given up changes nothing", calm and now() == before, (calm, now()))
+    page.click("#find"); page.wait_for_timeout(100)
+    f, part = page.locator("#finder").bounding_box(), page.evaluate("(() => { const r = active.el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()")
+    yield ("the search stands in the active part", part[0] <= f["x"] and f["x"] + f["width"] <= part[2] and part[1] <= f["y"] < part[3], (f, part))
+    page.keyboard.press("Escape")
+    shapes = []
+    for n in range(8):
+        page.click("#layout"); page.locator("#layouts button").nth(n).click(); page.wait_for_timeout(150); shapes.append(sorted(now().values()))
+        if n == 2: page.wait_for_timeout(300); shot(page, "../.work/three.png"); page.click("#layout"); shot(page, "../.work/layouts.png"); page.keyboard.press("Escape")
+    yield ("the ready layouts", [len(s) for s in shapes] == [1, 2, 3, 2, 3, 3, 3, 4] and shapes[2] == [[0, 0, 33, 100], [33, 0, 33, 100], [67, 0, 33, 100]] and shapes[5] == [[0, 0, 50, 100], [50, 0, 50, 50], [50, 50, 50, 50]], shapes)
+    page.evaluate("active.close()"); page.wait_for_timeout(200)
+    yield ("closing a tab gives its room to the others", len(now()) == 3 and sum(v[2] * v[3] for v in now().values()) == 10000 and page.evaluate("leaves().includes(active)"), now())
+    page.evaluate("useLayout(1, 1)"); page.wait_for_timeout(200)
+    yield ("back to one tab", list(now().values()) == [[0, 0, 100, 100]] and page.locator(".divider").count() == 0)
+
+
 def cell_h(page):
     return page.evaluate("cell.h")
 
@@ -660,6 +723,11 @@ finally:
         got = many_tabs(many, app)
         check("a dragged tab scrolls the tabs at both ends", got[0] and got[1:] == [[1, 2, 3, 4, 5, 0], [0, 1, 2, 3, 4, 5], True], got)
         many.close()
+        for n in range(6): app.tmux("kill-session", "-t", f"=many{n}"); app.tmux("new-session", "-d", "-s", f"many{n}", "-c", "/", "env PS1='$ ' sh")
+        wide = browser.new_page(viewport={"width": 1800, "height": 700})
+        wide.on("pageerror", lambda e: errors.append(str(e)))
+        for result in side_by_side(wide, app): check(*result)
+        wide.close()
         for n in range(6): app.tmux("kill-session", "-t", f"=many{n}")
         # The message box of Claude Code: its own selection, which can be deleted and replaced.
         fake = Path(__file__).with_name("fake_claude.py")

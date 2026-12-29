@@ -8,6 +8,7 @@ let theme = THEMES[0];
 let fontSize = store.get("size", 14), autoRtl = store.get("auto", true);
 let cell = { w: 8, h: 18 };
 let tabs = [], active = null, sessions = [];
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 }, LEAST = { w: 160, h: 100 };      // of the page; and pixels
 
 const hex = n => "#" + n.toString(16).padStart(6, "0");
 function palette(n) {
@@ -78,7 +79,8 @@ const letters = s => typeof Intl.Segmenter === "function" ? Array.from(new Intl.
 const PAD = "  ";     // so that a phone keyboard always has something to delete
 
 class Tab {
-  constructor(id, name, created) {
+  constructor(id, name, created, place = active?.place || WHOLE) {
+    this.place = place; this.shown = false;
     this.id = id; this.created = created; this.name = name; this.rows = []; this.keys = []; this.wheel = 0;
     this.el = document.createElement("section");
     this.el.className = "screen hide";
@@ -351,7 +353,15 @@ class Tab {
     return !!this.rows[y]?.lines?.some(([from, to]) => x >= from && x <= to);
   }
   size() { this.send({ t: "size", cols: this.term.cols, rows: this.term.rows }); }
+  // The part of the page that it has, in whole pixels, so that lines stay sharp.
+  put() {
+    const { x, y, w, h } = this.place, { clientWidth: W, clientHeight: H } = $("screens"), s = this.el.style;
+    const left = Math.round(x * W), top = Math.round(y * H);
+    s.left = left + "px"; s.top = top + "px";
+    s.width = Math.round((x + w) * W) - left + "px"; s.height = Math.round((y + h) * H) - top + "px";
+  }
   fit() {
+    this.put();
     // A page that is not shown can have no size at all. tmux would shrink the session to it on every device.
     if (!this.el.clientWidth || !this.el.clientHeight || !(cell.w > 0 && cell.h > 0)) return;
     this.sized = true;
@@ -514,7 +524,7 @@ class Tab {
   }
   schedule() {
     if (this.frame) return;
-    const draw = () => { this.quiet = this.quietFrom = 0; this.frame = requestAnimationFrame(() => { this.frame = 0; if (this === active) this.draw(); }); };
+    const draw = () => { this.quiet = this.quietFrom = 0; this.frame = requestAnimationFrame(() => { this.frame = 0; if (this.shown) this.draw(); }); };
     if (!this.sel) return draw();
     // A screen can come in pieces. Text is followed from whole screens, so wait for a short pause.
     const now = performance.now();
@@ -790,7 +800,9 @@ class Tab {
     this.closed = true; clearTimeout(this.timer); this.ws?.close(); this.term.dispose(); this.el.remove();
     const i = tabs.indexOf(this);
     tabs.splice(i, 1);
-    if (active === this) { active = null; if (tabs.length) select(tabs[Math.min(i, tabs.length - 1)]); }
+    layout = keepEven(layout, swapIn(layout, this, null));
+    if (active === this) { active = null; if (tabs.length) select(leaves()[0] || tabs[Math.min(i, tabs.length - 1)]); }
+    else arrange();
     save(); drawTabs();
     if (!tabs.length) showMenu();
   }
@@ -810,7 +822,7 @@ function toast(text, brief = false) {
 
 // Claude Code states pushed by the server: busy, ask or idle.
 const LONG = 15000;
-const watching = t => t === active && !noting && !document.hidden && document.hasFocus();
+const watching = t => t.shown && !noting && !document.hidden && document.hasFocus();
 function onStates(states) {
   let changed = false;
   for (const t of tabs) {
@@ -866,7 +878,9 @@ function popup(t, kind) {
 // when an older notice from the same session is still in the notification list.
 const systemNotice = (title, body, tag) => new Notification(title, { body, tag, renotify: true, silent: false });
 function sawActive() {
-  if (active?.alert && watching(active)) { active.alert = null; drawTabs(); }
+  const seen = tabs.filter(t => t.alert && watching(t));
+  for (const t of seen) t.alert = null;
+  if (seen.length) drawTabs();
 }
 
 async function addImages(files) {
@@ -900,7 +914,9 @@ function pickColor(t, x, y) {
   };
   row.className = "swatches";
   row.append(...COLORS.map((c, i) => { const b = button("", "Color " + (i + 1), () => set(c)); b.style.background = c; return b; }), button("×", "No color", () => set("")));
-  $("colors").replaceChildren(item(pins[t.name] ? "Unpin" : "Pin", () => pin(t)), item("Rename…", () => rename(t)), row);
+  $("colors").replaceChildren(item(pins[t.name] ? "Unpin" : "Pin", () => pin(t)), item("Rename…", () => rename(t)),
+    ...t === active ? [] : [item("Open on the right", () => openBeside(t, "right")), item("Open below", () => openBeside(t, "bottom"))],
+    ...t.shown && leaves().length > 1 ? [item("Close its part of the page", () => show(swapIn(layout, t, null), t === active ? null : active))] : [], row);
   $("colors").style.left = Math.min(x, innerWidth - 300) + "px"; $("colors").style.top = y + "px";
   $("colors").showPopover();
 }
@@ -1053,14 +1069,172 @@ $("finder").addEventListener("keydown", e => {
   if (e.key === "Escape") { e.preventDefault(); showFind(false); }
   if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); findStep("newer"); }
 });
-const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name });
+const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name, layout: eachLeaf(layout, t => t.name) });
 
+// Several tabs side by side. The layout is a tab, or two parts next to each other (row) or one above the
+// other, where the first one gets the share `at`. A part can be divided again.
+let layout = null, dividers = [];
+function eachLeaf(node, fn) {
+  if (!node?.parts) return node ? fn(node) : null;
+  const parts = node.parts.map(p => eachLeaf(p, fn)).filter(Boolean);      // without a part, the other one gets its room
+  return parts.length > 1 ? { row: node.row, at: node.at, parts } : parts[0] || null;
+}
+const swapIn = (node, from, to) => eachLeaf(node, t => t === from ? to : t);
+// Every tab and every divided part, with its place on the page.
+function boxes(node, box = WHOLE) {
+  if (!node?.parts) return node ? [[node, box]] : [];
+  const { x, y, w, h } = box, { row, at, parts: [a, b] } = node;
+  return [[node, box], ...boxes(a, row ? { x, y, w: w * at, h } : { x, y, w, h: h * at }),
+    ...boxes(b, row ? { x: x + w * at, y, w: w * (1 - at), h } : { x, y: y + h * at, w, h: h * (1 - at) })];
+}
+// Parts in one line are even when all are as large as each other. They stay so when one comes or goes.
+const partsIn = (n, row) => n.parts && n.row === row ? partsIn(n.parts[0], row) + partsIn(n.parts[1], row) : 1;
+const share = n => partsIn(n.parts[0], n.row) / partsIn(n, n.row);
+const evened = n => n?.parts ? { row: n.row, at: share(n), parts: n.parts.map(evened) } : n;
+const keepEven = (old, next) => boxes(old).every(([n]) => !n.parts || Math.abs(n.at - share(n)) < .01) ? evened(next) : next;
+const leaves = (node = layout) => boxes(node).map(([t]) => t).filter(t => !t.parts);
+// Puts everything in its place. While a divider moves, the terminals get their new size only when it rests.
+function arrange(resize = true) {
+  const all = new Map(boxes(layout)), split = all.size > 1;
+  for (const t of tabs) {
+    const place = all.get(t), was = t.shown && t.sizedFor === JSON.stringify(place);
+    t.shown = !!place;
+    t.el.classList.toggle("hide", !place); t.el.classList.toggle("on", split && t === active);
+    if (!place) continue;
+    t.place = place;
+    if (!resize) t.put();
+    else if (!was) { t.sizedFor = JSON.stringify(place); t.fit(); }
+  }
+  const nodes = [...all.keys()].filter(n => n.parts);
+  if (nodes.length !== dividers.length || nodes.some((n, i) => n !== dividers[i].node)) {
+    for (const d of dividers) d.remove();
+    dividers = nodes.map(divider);
+    $("screens").append(...dividers);
+  }
+  for (const d of dividers) {
+    const { x, y, w, h } = all.get(d.node), { row, at } = d.node, s = d.style;
+    s.left = (row ? x + w * at : x) * 100 + "%"; s.top = (row ? y : y + h * at) * 100 + "%";
+    s.width = row ? "" : w * 100 + "%"; s.height = row ? h * 100 + "%" : "";
+  }
+  const { x, y, w } = active?.place || WHOLE, f = $("finder").style;       // the search stands in its own part
+  f.setProperty("--right", (1 - x - w) * 100 + "%"); f.setProperty("--top", y * 100 + "%"); f.setProperty("--width", w * 100 + "%");
+}
+function show(next, tab) { layout = keepEven(layout, next); select(tab || leaves()[0]); }
+// The line between two parts. Moved to an end it closes the part there; a double click makes the parts equal.
+function divider(node) {
+  const d = document.createElement("div");
+  d.className = "divider " + (node.row ? "row" : "column"); d.node = node;
+  d.setAttribute("role", "separator"); d.setAttribute("aria-orientation", node.row ? "vertical" : "horizontal");
+  d.onmousedown = e => e.preventDefault();       // the terminal keeps the focus
+  d.ondblclick = () => { node.at = share(node); arrange(); save(); };
+  d.onpointerdown = e => {
+    if (e.button) return;
+    d.setPointerCapture(e.pointerId);
+    let timer, before = node.at, moved = false;
+    d.onpointermove = m => {
+      if (!(moved ||= Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 3)) return;
+      const r = $("screens").getBoundingClientRect(), box = boxes(layout).find(([n]) => n === node)?.[1];
+      if (!box) return;
+      const size = node.row ? box.w * r.width : box.h * r.height, least = Math.min(node.row ? LEAST.w : LEAST.h, size / 2);
+      const pos = node.row ? m.clientX - r.left - box.x * r.width : m.clientY - r.top - box.y * r.height;
+      node.at = pos < least / 2 ? 0 : pos > size - least / 2 ? 1 : Math.min(Math.max(pos, least), size - least) / size;
+      arrange(false);
+      clearTimeout(timer);
+      if (node.at % 1) timer = setTimeout(arrange, 120);
+    };
+    d.onlostpointercapture = () => {
+      clearTimeout(timer); d.onpointermove = d.onlostpointercapture = null;
+      if (!moved) return;
+      if (node.at % 1) { arrange(); return save(); }
+      const gone = leaves(node.parts[node.at]);
+      node.at = before; arrange(false);
+      show(eachLeaf(layout, t => gone.includes(t) ? null : t), gone.includes(active) ? null : active);
+    };
+  };
+  return d;
+}
+// The layout after a tab was put on a side of another one, or in its middle: then it takes its place.
+function moved(t, target, side) {
+  const here = leaves().includes(t);
+  if (side === "middle") return t === target ? null : eachLeaf(layout, x => x === target ? t : x === t ? target : x);
+  let other = target;
+  if (t === target) {        // the only one on the page: the tab used before it comes next to it
+    if (leaves().length > 1) return null;
+    other = tabs.filter(x => x !== t).sort((a, b) => (b.used || 0) - (a.used || 0))[0];
+    if (!other) return null;
+  }
+  const pair = { row: side === "left" || side === "right", at: .5, parts: side === "left" || side === "top" ? [t, other] : [other, t] };
+  const next = keepEven(layout, t === target ? pair : eachLeaf(here ? swapIn(layout, t, null) : layout, x => x === target ? pair : x));
+  return roomFor(next) ? next : null;
+}
+function roomFor(next) {
+  const { clientWidth: W, clientHeight: H } = $("screens");
+  return boxes(next).every(([, b]) => b.w * W >= LEAST.w && b.h * H >= LEAST.h);
+}
+function openBeside(t, side) {
+  const next = moved(t, active, side);
+  if (next) show(next, t); else toast("There is not enough room for this");
+}
+// Ready layouts. The numbers are the tabs: first those on the page, then the ones used last.
+const line = (row, ...parts) => evened(parts.reduceRight((b, a) => ({ row, at: .5, parts: [a, b] })));
+const LAYOUTS = [["One tab", 1], ["Two columns", line(true, 1, 2)], ["Three columns", line(true, 1, 2, 3)],
+  ["Two rows", line(false, 1, 2)], ["Three rows", line(false, 1, 2, 3)], ["One large, two on the right", line(true, 1, line(false, 2, 3))],
+  ["One large, two on the left", line(true, line(false, 1, 2), 3)], ["Two by two", line(true, line(false, 1, 2), line(false, 3, 4))]];
+const shape = n => n?.parts ? (n.row ? "r" : "c") + `(${n.parts.map(shape)})` : "1";
+function useLayout(form, n) {
+  const on = leaves(), others = tabs.filter(t => !on.includes(t)).sort((a, b) => (b.used || 0) - (a.used || 0));
+  while (on.length > n) on.splice(on.findLastIndex(t => t !== active), 1);
+  const list = [...on, ...others], next = eachLeaf(form, i => list[i - 1]);
+  if (!roomFor(next)) return toast("There is not enough room for this");
+  layout = next; select(active);
+}
+function drawLayouts() {
+  $("layouts").replaceChildren(...LAYOUTS.map(([name, form]) => {
+    const n = leaves(form).length, b = button("", "", () => { $("layouts").hidePopover(); showTools(false); useLayout(form, n); });
+    b.innerHTML = '<svg viewBox="0 0 32 22" width="32" height="22" aria-hidden="true">' + boxes(form).filter(([l]) => !l.parts).map(([, p]) =>
+      `<rect x="${p.x * 32 + 1}" y="${p.y * 22 + 1}" width="${p.w * 32 - 2}" height="${p.h * 22 - 2}" rx="1.5"/>`).join("") + "</svg>";
+    b.append(name);
+    b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", shape(form) === shape(layout));
+    b.disabled = tabs.length < n;
+    if (b.disabled) b.title = `Open ${n} tabs first`;
+    return b;
+  }));
+}
+$("layouts").addEventListener("beforetoggle", e => { if (e.newState === "open") drawLayouts(); });
+// What a tab that is dropped here would do.
+function aimAt(t, x, y) {
+  const r = $("screens").getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+  if (y <= $("tabs").getBoundingClientRect().bottom + 30) return null;
+  const hit = boxes(layout).find(([n, b]) => !n.parts && fx >= b.x && fx < b.x + b.w && fy >= b.y && fy < b.y + b.h);
+  if (!hit) return null;
+  const [target, b] = hit, px = (fx - b.x) / b.w, py = (fy - b.y) / b.h;
+  const [far, side] = [[px, "left"], [1 - px, "right"], [py, "top"], [1 - py, "bottom"]].sort((a, b) => a[0] - b[0])[0];
+  return moved(t, target, far > .3 ? "middle" : side);
+}
+let aimTimer;
+function showAim(next) {
+  const box = next && boxes(next).find(([n]) => n === dragged)?.[1], s = $("aim").style;
+  clearTimeout(aimTimer); $("aim").hidden = !box;
+  if (!box) return;
+  for (const [k, v] of [["left", box.x], ["top", box.y], ["width", box.w], ["height", box.h]]) s[k] = v * 100 + "%";
+  aimTimer = setTimeout(showAim, 900);        // dragover repeats: without it the mouse has left the page
+}
+// Before the listeners below, so that a click already works in the part that it is in.
+const tabAt = el => { const s = el.closest?.(".screen"); return s && tabs.find(t => t.el === s); };
+// Safari sends no pointerdown for the first click after a tab was dragged.
+for (const type of ["pointerdown", "mousedown"]) document.addEventListener(type, e => {
+  const t = tabAt(e.target);
+  if (t && t !== active) { active?.unselect(); select(t, !touch); }
+}, true);
+
+let uses = 0;
+// A tab that is not on the page takes the place of the active one.
 function select(tab, focus = true) {
   if (noting) showNotes(false);
   if (tab !== finding) showFind(false);
-  active = tab; tab.alert = null;
-  for (const t of tabs) t.el.classList.toggle("hide", t !== tab);
-  tab.fit(); save(); drawTabs();
+  if (!leaves().includes(tab)) layout = leaves().includes(active) ? swapIn(layout, active, tab) : tab;
+  active = tab; tab.alert = null; tab.used = ++uses;
+  arrange(); save(); drawTabs();
   $("tabs").children[tabs.indexOf(tab)]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.term.focus();
 }
@@ -1099,6 +1273,7 @@ $("tabs").addEventListener("wheel", e => {
 }, { passive: false });
 // Dragging a tab: it takes the place of the one under the mouse. Near an end of the tabs they scroll, the
 // closer to it the faster, so that a tab can be brought to a place that is not visible.
+let landing = null;         // where it was dropped on the page
 let pull = null;            // the last place of the mouse, while the tabs scroll
 function placeTab(x) {
   const bar = $("tabs").getBoundingClientRect(), all = [...$("tabs").children];
@@ -1123,18 +1298,30 @@ function pullTabs(now) {
 }
 document.addEventListener("dragover", e => {
   if (!dragged) return;
-  if (e.clientY > $("tabs").getBoundingClientRect().bottom + 30) { pull = null; return; }
-  e.preventDefault();
+  if (e.clientY > $("tabs").getBoundingClientRect().bottom + 30) {
+    const next = aimAt(dragged, e.clientX, e.clientY);
+    pull = null; showAim(next);
+    if (next) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+    return;
+  }
+  e.preventDefault(); showAim(null);
   const now = performance.now();
   if (!pull) { pull = { drawn: now }; requestAnimationFrame(pullTabs); }
   pull.x = e.clientX; pull.at = now;
   placeTab(e.clientX);
 });
+document.addEventListener("drop", e => { if (dragged) { e.preventDefault(); landing = [e.clientX, e.clientY]; } });
+function dropTab(t) {
+  const next = landing && tabs.includes(t) && aimAt(t, ...landing);
+  dragged = pull = landing = null; showAim(null);
+  if (next) show(next, t);
+  save(); drawTabs();
+}
 function drawTabs() {
   if (dragged) return;      // redrawn when the drag ends
   $("tabs").replaceChildren(...tabs.map((t, i) => {
     const d = document.createElement("div");
-    d.className = "tab" + (t === active && !noting ? " on" : "");
+    d.className = "tab" + (noting || !t.shown ? "" : t === active ? " on" : " shown");
     const name = button(t.name, "", e => clickTab(t, e));
     name.className = "name"; name.dir = "auto";
     // Firefox drags a button only by what is in it, not by its padding: so the text fills the button.
@@ -1149,8 +1336,8 @@ function drawTabs() {
     if (colors[t.name]) d.style.setProperty("--tab", colors[t.name]);
     d.oncontextmenu = e => { e.preventDefault(); pickColor(t, e.clientX, e.clientY + 8); };
     d.draggable = !pins[t.name];         // a pinned tab stays where it is, also when another one is dragged over it
-    d.ondragstart = e => { dragged = t; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-webterm-tab", t.id); d.classList.add("drag"); };
-    d.ondragend = () => { dragged = pull = null; save(); drawTabs(); };
+    d.ondragstart = e => { dragged = t; landing = null; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/x-webterm-tab", t.id); d.classList.add("drag"); };
+    d.ondragend = () => dropTab(t);
     const state = t.alert || (t.state === "ask" ? "ask" : t.state === "busy" ? "busy" : "");
     if (state) {
       const dot = document.createElement("span"), label = { busy: "Claude is working", done: "Claude has finished", ask: "Claude needs your answer" }[state];
@@ -1230,8 +1417,16 @@ async function start() {
   if (tabs.length) return refit();
   const saved = store.get("tabs", {});
   const wanted = saved.names ? saved.names.map(n => sessions.find(s => s.name === n)) : (saved.open || []).map(id => sessions.find(s => s.id === id));
-  for (const s of wanted) if (s) openSession(s.id);
-  const last = tabs.find(t => t.name === saved.active || t.id === saved.active);
+  // Every tab starts in the size it will have, so that programs are not resized twice.
+  const view = eachLeaf(saved.layout, n => wanted.some(s => s?.name === n) ? n : null), places = boxes(view).filter(([n]) => !n.parts);
+  for (const s of wanted) {
+    if (!s || tabs.some(t => t.id === s.id)) continue;
+    const place = places.find(([n]) => n === s.name) || places.find(([n]) => n === saved.active);
+    tabs.push(new Tab(s.id, s.name, s.created, place?.[1]));
+  }
+  pinsFirst();
+  layout = eachLeaf(view, n => tabs.find(t => t.name === n));
+  const last = tabs.find(t => t.name === saved.active || t.id === saved.active) || tabs.at(-1);
   if (last) select(last);
   if (float.open) showNotes(true, true, false);
   if (!tabs.length) showMenu();
@@ -1309,7 +1504,7 @@ $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
 }));
 const showTools = on => { $("tools").classList.toggle("open", on); $("more").setAttribute("aria-expanded", on); };
 $("more").onclick = () => showTools(!$("tools").classList.contains("open"));
-document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#themes,#fonts")) showTools(false); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#themes,#fonts,#layouts")) showTools(false); });
 $("add").onclick = showMenu;
 const showAlerts = () => $("alerts").setAttribute("aria-pressed", alerts && window.Notification?.permission === "granted");
 $("alerts").onclick = async () => {
@@ -1333,8 +1528,10 @@ document.addEventListener("paste", e => {
 // The sign that a file can be dropped here. Browsers do not always tell when a drag leaves the page or
 // is given up, but they repeat dragover during one: so it goes when that stops, or at any key or move.
 let dropTimer;
-function dropSign(on) {
+function dropSign(on, tab = active) {
   clearTimeout(dropTimer); dropTimer = 0;
+  const { x, y, w, h } = tab?.place || WHOLE, pc = n => n * 100 + "%";
+  if (on) $("screens").style.setProperty("--drop", [y, 1 - x - w, 1 - y - h, x].map(n => `calc(${pc(n)} + 8px)`).join(" "));
   $("screens").classList.toggle("drop", on);
   if (on) dropTimer = setTimeout(dropSign, 900, false);
 }
@@ -1348,13 +1545,15 @@ document.addEventListener("keydown", e => {
 const hasFiles = e => !noting && e.dataTransfer?.types.includes("Files");
 document.addEventListener("dragover", e => {
   if (!hasFiles(e)) return;
-  e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dropSign(true);
+  e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dropSign(true, tabAt(e.target) || active);
 });
 document.addEventListener("dragleave", e => { if (!e.relatedTarget) dropSign(false); });
 document.addEventListener("drop", e => {
   dropSign(false);
   if (!hasFiles(e)) return;
   e.preventDefault();       // never let the browser open the file instead
+  const t = tabAt(e.target);
+  if (t && t !== active) select(t);
   if (!$("app").hidden && !noting) addImages(e.dataTransfer.files);
 });
 $("smaller").onclick = () => resizeText(-1);
@@ -1362,7 +1561,8 @@ $("bigger").onclick = () => resizeText(1);
 $("direction").onclick = () => {
   autoRtl = !autoRtl; store.set("auto", autoRtl);
   $("direction").setAttribute("aria-pressed", autoRtl);
-  if (active) { active.keys = []; active.draw(); active.term.focus(); }
+  for (const t of leaves()) { t.keys = []; t.draw(); }
+  active?.term.focus();
   notes.editor.render();
 };
 $("direction").setAttribute("aria-pressed", autoRtl);
@@ -1382,7 +1582,9 @@ document.addEventListener("keydown", e => {
   }
   if (e.ctrlKey && e.altKey && /^Arrow(Left|Right)$/.test(e.key) && tabs.length) {
     e.preventDefault(); e.stopPropagation();
-    return select(tabs[(tabs.indexOf(active) + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]);
+    // Go through the tabs in this part of the page: what another part shows stays there.
+    const free = tabs.filter(t => t === active || !t.shown), all = free.length > 1 ? free : tabs;
+    return select(all[(all.indexOf(active) + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length]);
   }
   const free = document.activeElement === document.body;
   if (active?.sel?.done && !$("notes").contains(document.activeElement) && !active.sel.track.lost && e.code === "KeyC" && !e.altKey && !e.shiftKey && (e.metaKey || e.ctrlKey && free)) {
