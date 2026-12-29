@@ -167,7 +167,6 @@ html,body{overscroll-behavior:none}
 #layouts{width:270px}
 .screen.on{box-shadow:inset 0 2px var(--accent)}
 #layouts svg{fill:none;stroke:currentColor;stroke-width:1.5;color:var(--dim);flex:none}
-#layouts button:disabled{opacity:.4;cursor:default}
 .divider{position:absolute;z-index:2;touch-action:none}
 .divider.row{width:9px;margin-left:-4px;cursor:col-resize}
 .divider.column{height:9px;margin-top:-4px;cursor:row-resize}
@@ -178,3 +177,9 @@ html,body{overscroll-behavior:none}
 .divider.row:is(:hover,:active)::before{inset:0 3px}
 .divider.column:is(:hover,:active)::before{inset:3px 0}
 #aim{position:absolute;z-index:5;pointer-events:none;background:color-mix(in srgb,var(--accent) 22%,transparent);border:2px solid var(--accent);border-radius:8px}
+.pick{position:absolute;z-index:1;display:flex;overflow:auto;padding:12px;touch-action:pan-y}
+.pick>div{margin:auto;display:grid;gap:4px;width:min(320px,100%)}
+.pick h2{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--dim);text-align:center}
+.pick button{min-width:0;padding:8px 14px;overflow:hidden;text-overflow:ellipsis;text-align:start;background:var(--tab-bg);border-color:var(--line);border-bottom:3px solid var(--tab,var(--line))}
+.pick button:hover{background:var(--tab-on)}
+.pick button.sub{color:var(--dim);background:none;border-bottom-width:1px}

@@ -801,7 +801,7 @@ class Tab {
     const i = tabs.indexOf(this);
     tabs.splice(i, 1);
     layout = keepEven(layout, swapIn(layout, this, null));
-    if (active === this) { active = null; if (tabs.length) select(leaves()[0] || tabs[Math.min(i, tabs.length - 1)]); }
+    if (active === this) { active = null; if (tabs.length) select(onPage()[0] || tabs[Math.min(i, tabs.length - 1)]); }
     else arrange();
     save(); drawTabs();
     if (!tabs.length) showMenu();
@@ -1069,11 +1069,12 @@ $("finder").addEventListener("keydown", e => {
   if (e.key === "Escape") { e.preventDefault(); showFind(false); }
   if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); findStep("newer"); }
 });
-const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name, layout: eachLeaf(layout, t => t.name) });
+const save = () => store.set("tabs", { names: tabs.map(t => t.name), active: active?.name, layout: eachLeaf(layout, t => t.empty ? t : t.name) });
 
 // Several tabs side by side. The layout is a tab, or two parts next to each other (row) or one above the
-// other, where the first one gets the share `at`. A part can be divided again.
-let layout = null, dividers = [];
+// other, where the first one gets the share `at`. A part can be divided again. An empty part, { empty: true },
+// shows a list to choose its tab from.
+let layout = null, dividers = [], picks = new Map();
 function eachLeaf(node, fn) {
   if (!node?.parts) return node ? fn(node) : null;
   const parts = node.parts.map(p => eachLeaf(p, fn)).filter(Boolean);      // without a part, the other one gets its room
@@ -1093,6 +1094,7 @@ const share = n => partsIn(n.parts[0], n.row) / partsIn(n, n.row);
 const evened = n => n?.parts ? { row: n.row, at: share(n), parts: n.parts.map(evened) } : n;
 const keepEven = (old, next) => boxes(old).every(([n]) => !n.parts || Math.abs(n.at - share(n)) < .01) ? evened(next) : next;
 const leaves = (node = layout) => boxes(node).map(([t]) => t).filter(t => !t.parts);
+const onPage = () => leaves().filter(t => !t.empty);
 // Puts everything in its place. While a divider moves, the terminals get their new size only when it rests.
 function arrange(resize = true) {
   const all = new Map(boxes(layout)), split = all.size > 1;
@@ -1116,10 +1118,39 @@ function arrange(resize = true) {
     s.left = (row ? x + w * at : x) * 100 + "%"; s.top = (row ? y : y + h * at) * 100 + "%";
     s.width = row ? "" : w * 100 + "%"; s.height = row ? h * 100 + "%" : "";
   }
+  for (const [n, el] of picks) if (!all.has(n)) { el.remove(); picks.delete(n); }
+  for (const [n, p] of all) {
+    if (!n.empty) continue;
+    if (!picks.has(n)) { const el = document.createElement("div"); el.className = "pick"; picks.set(n, el); $("screens").append(el); }
+    for (const [k, v] of [["left", p.x], ["top", p.y], ["width", p.w], ["height", p.h]]) picks.get(n).style[k] = v * 100 + "%";
+  }
+  drawPicks();
   const { x, y, w } = active?.place || WHOLE, f = $("finder").style;       // the search stands in its own part
   f.setProperty("--right", (1 - x - w) * 100 + "%"); f.setProperty("--top", y * 100 + "%"); f.setProperty("--width", w * 100 + "%");
 }
-function show(next, tab) { layout = keepEven(layout, next); select(tab || leaves()[0]); }
+function show(next, tab) { layout = keepEven(layout, next); select(tab || onPage()[0] || active); }
+// The lists in the empty parts: the tabs that are not on the page, then the sessions without a tab.
+function drawPicks() {
+  const free = tabs.filter(t => !t.shown), more = sessions.filter(s => !tabs.some(t => t.id === s.id));
+  const key = JSON.stringify([free.map(t => [t.id, t.name, colors[t.name]]), more.map(s => [s.id, s.name])]);
+  for (const [node, el] of picks) {
+    if (el.key === key) continue;       // not under the mouse, for nothing
+    el.key = key;
+    const box = document.createElement("div"), title = document.createElement("h2");
+    title.textContent = "Which tab goes here?";
+    const item = (text, run, color) => {
+      const b = button(text, "", run);
+      b.dir = "auto";
+      if (color) b.style.setProperty("--tab", color);
+      return b;
+    };
+    box.append(title, ...free.map(t => item(t.name, () => select(t, true, node), colors[t.name])),
+      ...more.map(s => { const b = item(s.name, () => openSession(s.id, true, node)); b.className = "sub"; b.title = "Not open in a tab yet"; return b; }),
+      item("+ New session", () => newSession(node)), item("× Close this part", () => show(swapIn(layout, node, null), active)));
+    for (const b of [...box.children].slice(-2)) b.className = "sub";
+    el.replaceChildren(box);
+  }
+}
 // The line between two parts. Moved to an end it closes the part there; a double click makes the parts equal.
 function divider(node) {
   const d = document.createElement("div");
@@ -1158,10 +1189,9 @@ function moved(t, target, side) {
   const here = leaves().includes(t);
   if (side === "middle") return t === target ? null : eachLeaf(layout, x => x === target ? t : x === t ? target : x);
   let other = target;
-  if (t === target) {        // the only one on the page: the tab used before it comes next to it
+  if (t === target) {        // the only one on the page: an empty part comes next to it
     if (leaves().length > 1) return null;
-    other = tabs.filter(x => x !== t).sort((a, b) => (b.used || 0) - (a.used || 0))[0];
-    if (!other) return null;
+    other = { empty: true };
   }
   const pair = { row: side === "left" || side === "right", at: .5, parts: side === "left" || side === "top" ? [t, other] : [other, t] };
   const next = keepEven(layout, t === target ? pair : eachLeaf(here ? swapIn(layout, t, null) : layout, x => x === target ? pair : x));
@@ -1175,16 +1205,17 @@ function openBeside(t, side) {
   const next = moved(t, active, side);
   if (next) show(next, t); else toast("There is not enough room for this");
 }
-// Ready layouts. The numbers are the tabs: first those on the page, then the ones used last.
+// Ready layouts. The numbers are the tabs that are on the page already. The other parts are empty.
 const line = (row, ...parts) => evened(parts.reduceRight((b, a) => ({ row, at: .5, parts: [a, b] })));
 const LAYOUTS = [["One tab", 1], ["Two columns", line(true, 1, 2)], ["Three columns", line(true, 1, 2, 3)],
   ["Two rows", line(false, 1, 2)], ["Three rows", line(false, 1, 2, 3)], ["One large, two on the right", line(true, 1, line(false, 2, 3))],
   ["One large, two on the left", line(true, line(false, 1, 2), 3)], ["Two by two", line(true, line(false, 1, 2), line(false, 3, 4))]];
 const shape = n => n?.parts ? (n.row ? "r" : "c") + `(${n.parts.map(shape)})` : "1";
 function useLayout(form, n) {
-  const on = leaves(), others = tabs.filter(t => !on.includes(t)).sort((a, b) => (b.used || 0) - (a.used || 0));
+  if (!active) return toast("Open a session first");
+  const on = onPage();
   while (on.length > n) on.splice(on.findLastIndex(t => t !== active), 1);
-  const list = [...on, ...others], next = eachLeaf(form, i => list[i - 1]);
+  const next = eachLeaf(form, i => on[i - 1] || { empty: true });
   if (!roomFor(next)) return toast("There is not enough room for this");
   layout = next; select(active);
 }
@@ -1195,8 +1226,6 @@ function drawLayouts() {
       `<rect x="${p.x * 32 + 1}" y="${p.y * 22 + 1}" width="${p.w * 32 - 2}" height="${p.h * 22 - 2}" rx="1.5"/>`).join("") + "</svg>";
     b.append(name);
     b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", shape(form) === shape(layout));
-    b.disabled = tabs.length < n;
-    if (b.disabled) b.title = `Open ${n} tabs first`;
     return b;
   }));
 }
@@ -1209,7 +1238,7 @@ function aimAt(t, x, y) {
   if (!hit) return null;
   const [target, b] = hit, px = (fx - b.x) / b.w, py = (fy - b.y) / b.h;
   const [far, side] = [[px, "left"], [1 - px, "right"], [py, "top"], [1 - py, "bottom"]].sort((a, b) => a[0] - b[0])[0];
-  return moved(t, target, far > .3 ? "middle" : side);
+  return moved(t, target, far > .3 || target.empty ? "middle" : side);
 }
 let aimTimer;
 function showAim(next) {
@@ -1227,25 +1256,25 @@ for (const type of ["pointerdown", "mousedown"]) document.addEventListener(type,
   if (t && t !== active) { active?.unselect(); select(t, !touch); }
 }, true);
 
-let uses = 0;
-// A tab that is not on the page takes the place of the active one.
-function select(tab, focus = true) {
+// A tab that is not on the page goes to the first empty part, or takes the place of the active one.
+const freeSpot = () => leaves().find(t => t.empty) || leaves().find(t => t === active);
+function select(tab, focus = true, spot = freeSpot()) {
   if (noting) showNotes(false);
   if (tab !== finding) showFind(false);
-  if (!leaves().includes(tab)) layout = leaves().includes(active) ? swapIn(layout, active, tab) : tab;
-  active = tab; tab.alert = null; tab.used = ++uses;
+  if (!leaves().includes(tab)) layout = spot ? swapIn(layout, spot, tab) : tab;
+  active = tab; tab.alert = null;
   arrange(); save(); drawTabs();
   $("tabs").children[tabs.indexOf(tab)]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (focus) tab.term.focus();
 }
-function openSession(id, focus) {
+function openSession(id, focus, spot = freeSpot()) {
   let tab = tabs.find(t => t.id === id);
   if (!tab) {
     const s = sessions.find(s => s.id === id);
-    tabs.push(tab = new Tab(id, s?.name || id, s?.created));
+    tabs.push(tab = new Tab(id, s?.name || id, s?.created, boxes(layout).find(([n]) => n === spot)?.[1]));
     pinsFirst();
   }
-  select(tab, focus);
+  select(tab, focus, spot);
 }
 function button(text, label, fn) {
   const b = document.createElement("button");
@@ -1352,7 +1381,7 @@ function drawTabs() {
     d.append(name, x);
     return d;
   }));
-  drawUsage();
+  drawUsage(); drawPicks();
   const waiting = tabs.filter(t => t.alert).length;
   document.title = (waiting ? `(${waiting}) ` : "") + (active ? active.name + " · WebTerm" : "WebTerm");
 }
@@ -1370,6 +1399,7 @@ async function refresh() {
       t.name = s.name; changed = true; }
   }
   if (changed) { save(); drawTabs(); }
+  drawPicks();
 }
 async function act(body) {
   try { const r = await api("/api/sessions", body); await refresh(); return r; }
@@ -1380,6 +1410,10 @@ async function rename(t) {
   if (!name) return;
   const r = await act({ action: "rename", id: t.id, name });
   if (r?.claude === false) toast("Only the tab was renamed: Claude Code could not take the new name now");
+}
+async function newSession(spot) {
+  const name = prompt("Session name"), r = name && await act({ action: "new", name });
+  if (r) { $("menu").hidePopover(); openSession(r.id, true, spot); }
 }
 async function showMenu() {
   await refresh();
@@ -1396,11 +1430,7 @@ async function showMenu() {
     d.lastChild.className = "sub";
     return d;
   });
-  const add = button("+ New session", "", async () => {
-    const name = prompt("Session name");
-    const r = name && await act({ action: "new", name });
-    if (r) { $("menu").hidePopover(); openSession(r.id); }
-  });
+  const add = button("+ New session", "", () => newSession());
   $("menu").replaceChildren(...rows, add);
   if (!$("menu").matches(":popover-open")) $("menu").showPopover();
 }
@@ -1418,14 +1448,14 @@ async function start() {
   const saved = store.get("tabs", {});
   const wanted = saved.names ? saved.names.map(n => sessions.find(s => s.name === n)) : (saved.open || []).map(id => sessions.find(s => s.id === id));
   // Every tab starts in the size it will have, so that programs are not resized twice.
-  const view = eachLeaf(saved.layout, n => wanted.some(s => s?.name === n) ? n : null), places = boxes(view).filter(([n]) => !n.parts);
+  const view = eachLeaf(saved.layout, n => n.empty || wanted.some(s => s?.name === n) ? n : null), places = boxes(view).filter(([n]) => !n.parts);
   for (const s of wanted) {
     if (!s || tabs.some(t => t.id === s.id)) continue;
     const place = places.find(([n]) => n === s.name) || places.find(([n]) => n === saved.active);
     tabs.push(new Tab(s.id, s.name, s.created, place?.[1]));
   }
   pinsFirst();
-  layout = eachLeaf(view, n => tabs.find(t => t.name === n));
+  layout = eachLeaf(view, n => n.empty ? n : tabs.find(t => t.name === n));
   const last = tabs.find(t => t.name === saved.active || t.id === saved.active) || tabs.at(-1);
   if (last) select(last);
   if (float.open) showNotes(true, true, false);
@@ -1561,7 +1591,7 @@ $("bigger").onclick = () => resizeText(1);
 $("direction").onclick = () => {
   autoRtl = !autoRtl; store.set("auto", autoRtl);
   $("direction").setAttribute("aria-pressed", autoRtl);
-  for (const t of leaves()) { t.keys = []; t.draw(); }
+  for (const t of onPage()) { t.keys = []; t.draw(); }
   active?.term.focus();
   notes.editor.render();
 };

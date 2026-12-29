@@ -105,11 +105,28 @@ def side_by_side(page, app):
     page.keyboard.press("Escape")
     shapes = []
     for n in range(8):
-        page.click("#layout"); page.locator("#layouts button").nth(n).click(); page.wait_for_timeout(150); shapes.append(sorted(now().values()))
+        page.click("#layout"); page.locator("#layouts button").nth(n).click(); page.wait_for_timeout(150); shapes.append(sorted(page.evaluate("boxes(layout).filter(([t]) => !t.parts).map(([t, b]) => [b.x, b.y, b.w, b.h].map(n => Math.round(n * 100)))")))
         if n == 2: page.wait_for_timeout(300); shot(page, "../.work/three.png"); page.click("#layout"); shot(page, "../.work/layouts.png"); page.keyboard.press("Escape")
     yield ("the ready layouts", [len(s) for s in shapes] == [1, 2, 3, 2, 3, 3, 3, 4] and shapes[2] == [[0, 0, 33, 100], [33, 0, 33, 100], [67, 0, 33, 100]] and shapes[5] == [[0, 0, 50, 100], [50, 0, 50, 50], [50, 50, 50, 50]], shapes)
+    who = active(); lists = page.locator(".pick")
+    offered = [lists.count(), lists.nth(1).locator("button:not(.sub)").all_inner_texts()]
+    ok_empty = list(now()) == [who] and offered == [3, [f"many{n}" for n in range(6) if str(n) != who]]
+    yield ("the other parts are empty and offer the tabs", ok_empty, (now(), offered))
+    page.reload(); page.wait_for_timeout(1200)
+    spot = page.evaluate("Object.values(boxes(layout).filter(([t]) => t.empty)[1][1]).map(n => Math.round(n * 100))")
+    want = offered[1][1]; lists.nth(1).locator("button", has_text=want).click(); page.wait_for_timeout(200)
+    yield ("a tab chosen in a list goes to that part, also after a reload", now().get(want[4:]) == spot and active() == want[4:] and lists.count() == 2, (now(), spot))
+    rest = [t for t in offered[1] if t != want]
+    page.locator(".tab .name", has_text=rest[0]).click(); page.wait_for_timeout(200); filled = [lists.count(), len(now())]
+    lists.first.locator("text=Close this part").click(); page.wait_for_timeout(200)
+    yield ("a click on a tab fills an empty part, and an empty part can be closed", filled == [1, 3] and lists.count() == 0 and len(now()) == 3, (filled, now()))
+    page.evaluate("async () => { const t = tabs.find(t => !t.shown); window.gone = t.name; t.close(); useLayout(LAYOUTS[7][1], 4); }"); page.wait_for_timeout(200)
+    lists.first.locator("button.sub", has_text=page.evaluate("gone")).click(); page.wait_for_timeout(400)
+    yield ("a session without a tab can be chosen too", len(now()) == 4 and page.evaluate("active.name === gone"), now())
     page.evaluate("active.close()"); page.wait_for_timeout(200)
     yield ("closing a tab gives its room to the others", len(now()) == 3 and sum(v[2] * v[3] for v in now().values()) == 10000 and page.evaluate("leaves().includes(active)"), now())
+    page.evaluate("useLayout(1, 1)"); page.wait_for_timeout(200); alone = active(); empty = pull_down(int(page.evaluate("tabs.indexOf(active)")), .95, .5)
+    yield ("the only tab dragged to a side leaves an empty part", now() == {alone: [50, 0, 50, 100]} and lists.count() == 1, (now(), empty))
     page.evaluate("useLayout(1, 1)"); page.wait_for_timeout(200)
     yield ("back to one tab", list(now().values()) == [[0, 0, 100, 100]] and page.locator(".divider").count() == 0)
 

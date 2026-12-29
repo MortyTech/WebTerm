@@ -42,7 +42,7 @@ Press the pin in it to keep the notes on top, in a small window over every sessi
 ## A good terminal for everything else
 
 - **Tabs** for tmux sessions: `Ctrl+1` to `Ctrl+9`, drag to reorder; when they don't all fit, turn the mouse wheel over them or drag a tab to an end to scroll; right-click to rename or color one
-- **Tabs side by side**: choose two or three columns or another layout in the bar, or drag a tab down onto a side of the page; drag the line between them to resize
+- **Tabs side by side**: choose two or three columns or another layout in the bar and pick a tab for each part, or drag a tab down onto a side of the page; drag the line between them to resize
 - **Pinned tabs** stay first and never move, and can't be closed by accident
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
 - **12 themes**, light and dark, with readable colors in each
