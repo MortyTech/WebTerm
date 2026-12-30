@@ -556,7 +556,8 @@ class Tab {
     const scratch = buf.getNullCell(), side = buf.getNullCell();
     this.drawnCursor = false;
     this.readLinks();
-    const bars = autoRtl ? barRows(this.texts) : [], mirror = autoRtl ? mirrored(this.texts, bars) : [];
+    const pills = autoRtl ? this.texts.map((t, y) => this.pill(t, y)) : [], bars = autoRtl ? barRows(this.texts) : [];
+    const mirror = autoRtl ? mirrored(this.texts.map((t, y) => pills[y] ? t.slice(0, pills[y][0]) + " ".repeat(pills[y][1] - pills[y][0]) + t.slice(pills[y][1]) : t), bars) : [];
     for (let y = 0; y < rows; y++) {
       const line = buf.getLine(buf.viewportY + y), cells = [];
       let key = "";
@@ -585,7 +586,7 @@ class Tab {
       const rest = cells.slice(1).map(x => x.c).join(""), dot = /^[●⏺]$/.test(cells[0]?.c);
       const blink = !dot && cells[0]?.c === " " && this.rows[y].dotted === rest;
       this.rows[y].dotted = dot || blink ? rest : null;
-      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y], bars[y]);
+      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y], bars[y], pills[y]);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
     // Spaces always keep one width and finished words never move. A piece that is too wide first
@@ -604,9 +605,20 @@ class Tab {
     this.placeCursor(curX, curY);
     this.follow();
   }
-  drawRow(row, cells, curX, fresh, blink, mirror, bars) {
+  // A button over the text, like "↓ Jump to bottom (ctrl+end)": an arrow and English words on a background
+  // of their own. Gives its first column and the one after it.
+  pill(text, y) {
+    const x = text.search(/[↓↑]/), buf = this.term.buffer.active, line = x >= 0 && RTL.test(text) && buf.getLine(buf.viewportY + y);
+    if (!line) return null;
+    const back = n => { const c = line.getCell(n); return c && !c.isBgDefault() ? c.getBgColorMode() + ":" + c.getBgColor() : ""; }, own = back(x);
+    let from = x, to = x + 1;
+    while (own && from && back(from - 1) === own) from--;
+    while (own && back(to) === own) to++;
+    return to - from >= 10 && to - from < this.term.cols && !RTL.test(text.slice(from, to)) ? [from, to] : null;
+  }
+  drawRow(row, cells, curX, fresh, blink, mirror, bars, pill) {
     row.textContent = ""; row.map = []; row.lines = [];
-    const pieces = autoRtl ? splitRow(cells, blink, mirror, bars) : leftToRight(cells, 0, cells.length);
+    const pieces = autoRtl ? splitRow(cells, blink, mirror, bars, pill && pill.map(x => { const n = cells.findIndex(c => c.x >= x); return n < 0 ? cells.length : n; })) : leftToRight(cells, 0, cells.length);
     for (const p of pieces) {
       if (!p.rtl) { this.spans(row, cells, p.from, p.to, row, true); continue; }
       const box = document.createElement("b"), inner = document.createElement("i");
@@ -630,7 +642,7 @@ class Tab {
   }
   // Off the grid, a span ends after each space, so that every space can have its own width.
   spans(parent, cells, from, to, row, grid) {
-    const texts = cells.slice(from, to).map(x => x.c), words = [], marks = grid ? new Set() : ltrMarks(texts);
+    const texts = cells.slice(from, to).map(x => x.c), words = [], marks = grid ? new Set() : ltrMarks(texts), lines = grid ? marks : lineMarks(texts);
     if (!grid) for (const i of turnedArrows(texts)) cells[from + i].css += "display:inline-block;transform:scaleX(-1);";
     for (let i = from; i < to;) {
       const start = i, css = cells[i].css;
@@ -640,6 +652,7 @@ class Tab {
       let text = "";
       do {
         if (marks.has(i - from)) text += "\u200e";
+        if (lines.has(i - from)) text += "\u200f";
         row.map.push({ x: cells[i].x, w: cells[i].w, node, at: text.length, len: cells[i].c.length }); text += cells[i++].c;
         if (i === to && marks.has(i - from)) text += "\u200e";
       } while (!odd && i < to && cells[i].css === css && (grid || cells[i - 1].c !== " ") && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
@@ -1650,7 +1663,7 @@ document.addEventListener("copy", e => {   // drop the blanks that pad every ter
   e.preventDefault();
   e.clipboardData.setData("text/plain", selectedText());
 });
-const selectedText = () => (active?.sel ? active.sel.text : getSelection().toString()).replace(/\u200e/g, "").replace(/[ \t]+$/gm, "");
+const selectedText = () => (active?.sel ? active.sel.text : getSelection().toString()).replace(/[\u200e\u200f]/g, "").replace(/[ \t]+$/gm, "");
 // Like iTerm: selecting text in the terminal also copies it.
 let copied = "";
 async function copySelection() {

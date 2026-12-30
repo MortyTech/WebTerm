@@ -54,6 +54,18 @@ function ltrRuns(texts) {
 // The places that need an invisible left-to-right mark for that.
 const ltrMarks = texts => new Set(ltrRuns(texts).flatMap(r => [...(r.start ? [r.from] : []), ...(r.end ? [r.to] : [])]));
 
+// "mTLS ══ ztunnel" in a Persian sentence: the line stands between two parts, so the next one is on its left,
+// also when both are English. The places that need an invisible right-to-left mark for that.
+function lineMarks(texts) {
+  const out = new Set(), level = n => /^[─━═┄┅┈┉╌╍]$/.test(texts[n]);
+  for (let i = 0, end; i < texts.length; i = end + 1) {
+    end = i;
+    while (level(end)) end++;
+    if (end > i && texts[i - 1] === " " && texts[end] === " ") out.add(i);
+  }
+  return out;
+}
+
 // Persian words inside a left-to-right piece: each run is one box, so its
 // letters stay joined and the text after it keeps its column.
 function leftToRight(cells, from, to) {
@@ -81,6 +93,23 @@ function barRows(lines) {
     row.some((c, x) => c === "|" && [rows[y - 1], rows[y + 1]].some(r => r?.[x] === "|" || r?.[x] === "+"))));
 }
 const isRule = (c, bars) => RULE.test(c) && (bars || c !== "|");
+// "══ mTLS ══" or "──▶" between words is a sign of the sentence, not a border: a short level line
+// with text close to it on both sides. After a line that is a border, as in "── title ──", it is one too. texts: the letters of a row -> for each one, whether it is a border.
+function borders(texts, bars) {
+  const out = texts.map(c => isRule(c, bars));
+  for (let i = 0, words = false, blanks = 0, title = false; i < texts.length; i++) {
+    if (!out[i]) { blanks = texts[i] === " " ? blanks + 1 : 0; words = blanks < 3 && (words || !blanks); continue; }
+    let end = i;
+    while (out[end]) end++;
+    let next = end;
+    while (texts[next] === " ") next++;
+    const level = texts.slice(i, end).every(c => /[─━═┄┅┈┉╌╍]/.test(c));
+    if (level && words && !title && end - i <= 8 && next < texts.length && next - end < 3 && !out[next]) out.fill(false, i, end);
+    else { words = false; title = level; }
+    blanks = 0; i = end - 1;
+  }
+  return out;
+}
 
 // Text in columns with only blanks between them, like "رفت:    کاربر → Loxi   (IP مقصد)". When each such line
 // of a block begins in Persian, the whole block is read from the right: its first column belongs there.
@@ -90,7 +119,7 @@ function mirrored(lines, bars = barRows(lines)) {
   for (let y = 0; y < lines.length; y++) {
     const from = y, rows = [];
     let all = true;
-    for (; y < lines.length && lines[y].trim() && ![...lines[y]].some(c => isRule(c, bars[y])); y++) {
+    for (; y < lines.length && lines[y].trim() && !borders([...lines[y]], bars[y]).includes(true); y++) {
       const [first, ...more] = lines[y].trim().split(/ {3,}/);
       if (!more.length) continue;
       rows.push(y);
@@ -119,22 +148,25 @@ function turnedArrows(texts) {
 // mirror: the columns go from right to left. Then every piece has a shift: how many columns it moves to the right.
 // blink: the row began with a dot a moment ago, which is only off for now. Its text must not move.
 // bars: "|" is a border in this row.
-function splitRow(cells, blink = false, mirror = false, bars = false) {
+// pill: the first cell of a button that lies over the text, and the one after it.
+function splitRow(cells, blink = false, mirror = false, bars = false, pill = null) {
+  if (pill) return pillRow(cells, blink, bars, ...pill);
   if (mirror) return mirrorRow(cells, blink);
   const out = [];
   const push = (from, to, rtl) => { if (to > from) rtl ? out.push({ from, to, rtl, line: true }) : out.push(...leftToRight(cells, from, to)); };
   if (!cells.some(x => RTL.test(x.c))) return [{ from: 0, to: cells.length, rtl: false }];
+  const rule = borders(cells.map(x => x.c), bars);
   let i = 0;
   while (i < cells.length) {
     let start = i;
-    while (!(blink && i === 0) && i < cells.length && (cells[i].c === " " || isRule(cells[i].c, bars))) i++;
+    while (!(blink && i === 0) && i < cells.length && (cells[i].c === " " || rule[i])) i++;
     push(start, i, false);
     if (i >= cells.length) break;
     // A piece ends at a border, or where a gap of 3+ blanks is followed by text.
     start = i;
     let blanks = 0;
     for (; i < cells.length; i++) {
-      if (isRule(cells[i].c, bars)) break;
+      if (rule[i]) break;
       if (cells[i].c === " ") { blanks++; continue; }
       if (blanks >= 3) break;
       blanks = 0;
@@ -170,4 +202,28 @@ function mirrorRow(cells, blink) {
   });
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, ltrRuns, mirrored, turnedArrows, barRows };
+// Like "↓ Jump to bottom" of Claude Code, in the middle of a line. The button stays where it is. A sentence under
+// it goes on from right to left: what comes before the button is on its right, the rest on its left.
+function pillRow(cells, blink, bars, from, to) {
+  const width = (a, b) => cells.slice(a, b).reduce((n, x) => n + x.w, 0), move = (n, list) => list.map(p => ({ ...p, from: p.from + n, to: p.to + n }));
+  const parts = [[0, from], [to, cells.length]].map(([a, b]) => move(a, splitRow(cells.slice(a, b), blink && !a, false, bars)));
+  const rest = [...cells.slice(0, from), ...cells.slice(to)].map(x => x.c), text = rest.join("").trim();
+  const sentence = isRtl(text) && !MARKER.test(text) && !borders(rest, bars).includes(true) && !/\S {3,}\S/.test(text);
+  const place = (a, b, room, right) => {        // right: the column where it ends
+    let end = b;
+    while (a < b && cells[a].c === " " && !(blink && !a)) a++;
+    while (end > a && cells[end - 1].c === " ") end--;
+    if (width(a, end) > room) return null;
+    if (a === end) return [];
+    while (end < b && width(a, end + 1) <= room) end++;
+    return [{ from: a, to: end, rtl: true, line: true, shift: right - width(0, end) }];
+  };
+  const total = width(0, cells.length), one = sentence && place(0, from, width(to, cells.length), total), two = one && place(to, cells.length, width(0, from), width(0, from));
+  const found = two ? [...one, { from, to, rtl: false }, ...two] : [...parts[0], { from, to, rtl: false }, ...parts[1]];
+  const out = [];
+  let at = 0;
+  for (const p of found) { if (p.from > at) out.push({ from: at, to: p.from, rtl: false }); out.push(p); at = p.to; }
+  if (at < cells.length) out.push({ from: at, to: cells.length, rtl: false });
+  return out;
+}
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows };

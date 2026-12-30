@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks, mirrored, turnedArrows, barRows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { readStrikes, writeStrikes } = require(S + "notes.js");
 const { Track } = require(S + "track.js");
@@ -55,6 +55,23 @@ test("a pipe in a sentence is not a border", () => {
   assert.deepEqual(barRows([" نام  | سن", "------+----", " می\u200cشد | ۲۰", "(1 row)"]), [true, false, true, false]);
   const row = " علی | ۲۰", p = splitRow(cells(row), false, false, true).filter(q => q.rtl);
   assert.deepEqual(p.map(q => row.slice(q.from, q.to).trim()), ["علی", "۲۰"].filter(t => isRtl(t)));
+});
+test("a short line between words is a part of the sentence", () => {
+  for (const s of ["sidecar:  [پاد A + پروکسی] ══ mTLS ══ [پاد B + پروکسی]", "کاربر ──▶ سرور"]) assert.deepEqual(rtl(s), [s]);
+  assert.deepEqual(rtl("── عنوان ── متن"), ["عنوان", "متن"]);
+  assert.deepEqual(rtl("├── نام ──┤"), ["نام"]);
+  assert.deepEqual(rtl("│ نام ── شهر │ سن │"), ["نام ── شهر", "سن"]);
+});
+test("the text after a line is on its left", () => {
+  assert.deepEqual([...lineMarks([..."سرور ══ mTLS ══ ztunnel"])], [5, 13]);
+  assert.deepEqual([...lineMarks([..."A ──▶ B ──"])], []);
+});
+test("a button over the text stays, the sentence goes around it", () => {
+  const draw = (s, a, b) => splitRow(cells(s), false, false, false, [a, b]).map(p => [[...s].slice(p.from, p.to).join("").trim(), p.from + (p.shift || 0), p.to + (p.shift || 0), p.rtl]).filter(p => p[0]);
+  const pill = " ↓ Jump to it ", gap = " ".repeat(10);
+  assert.deepEqual(draw("  سلام دنیا " + gap.slice(2) + pill + gap + gap, 20, 34), [["سلام دنیا", 36, 54, true], [pill.trim(), 20, 34, false]]);
+  assert.deepEqual(draw("یک دو سه چهار پنج شش" + pill + "ده یازده" + gap + "  ", 20, 34), [["یک دو سه چهار پنج شش", 34, 54, true], [pill.trim(), 20, 34, false], ["ده یازده", 0, 20, true]]);
+  assert.deepEqual(draw("│ نام │ سن           " + pill + "      │", 21, 35).map(p => p[0]), ["│", "نام", "│", "سن", pill.trim(), "│"]);
 });
 test("struck text in the file of the notes", () => {
   assert.deepEqual(readStrikes("a ~~bc~~ d"), ["a bc d", "001100"]);

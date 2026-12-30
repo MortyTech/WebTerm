@@ -137,6 +137,22 @@ def side_by_side(page, app):
     yield ("back to one tab", list(now().values()) == [[0, 0, 100, 100]] and page.locator(".divider").count() == 0)
 
 
+def over_text(page, app):
+    enter(page, app)
+    page.evaluate("async () => { await refresh(); openSession(sessions.find(s => s.name === 'over').id); $('menu').hidePopover(); }")
+    page.wait_for_timeout(1800)
+    got = page.evaluate("""() => { const g = active.grid.getBoundingClientRect(), W = active.term.cols * cell.w, place = (word, y) => { const row = active.rows[y], w = document.createTreeWalker(row, 4), r = document.createRange();
+        for (let n; n = w.nextNode();) { const i = n.data.indexOf(word); if (i >= 0) { r.setStart(n, i); r.setEnd(n, i + word.length); const q = r.getBoundingClientRect(); return [(q.left - g.left) / cell.w, (q.right - g.left) / cell.w]; } } };
+      const y = active.texts.findIndex(t => t.includes('sidecar')), p = y + 3, box = active.rows[p].querySelector('b.rtl');
+      return { cols: active.term.cols, one: ['sidecar', 'mTLS', 'B'].map(w => place(w, y)), two: ['ambient', 'mTLS', 'B'].map(w => place(w, y + 1)), last: [...active.rows[y + 1].querySelectorAll('b.rtl span')].filter(s => s.textContent.includes('ztunnel')).map(s => s.getBoundingClientRect().right), jump: place('Jump', p), text: place('PERMISSIVE', p), back: box.style.background }; }""")
+    shot(page, "../.work/over.png")
+    for name in ("one", "two"):
+        a, m, b = got[name]
+        yield (f"a line between words does not cut the sentence ({name})", got["cols"] - a[1] < 4 and a[0] > m[1] and m[0] > b[1] and a[0] - b[0] < 70, got)
+    yield ("the part after a line is on its left", len(got["last"]) == 2 and got["last"][1] < page.evaluate("active.grid.getBoundingClientRect().left + cell.w") + got["two"][1][0] * page.evaluate("cell.w"), got)
+    yield ("the button over the text stays, the text is right of it without its color", abs(got["jump"][0] - 43) < .5 and got["text"][0] > 69 and not got["back"], got)
+
+
 def cell_h(page):
     return page.evaluate("cell.h")
 
@@ -739,6 +755,15 @@ finally:
         pinned.evaluate("drawTabs()"); got.append(at())
         check("the mouse wheel moves the tabs", most > 80 and got == [0, 80, most, 0, 30, 30], (got, most))
         pinned.close()
+        # A line between words, and the button that Claude Code lays over the text.
+        lines = Path(folder) / "over"
+        lines.write_text("  sidecar:  [پاد A + پروکسی] ══ mTLS ══ [پاد B + پروکسی]\n  ambient:  پاد A → ztunnel سرور ══ mTLS ══ ztunnel سرور ← پاد B\n\n"
+                         "  در هر دو روش از PERMISSIVE شروع می‌کنیم:\x1b[41G\x1b[48;2;48;48;48m ↓ Jump to bottom (ctrl+end) \x1b[0m\n\n")
+        app.tmux("new-session", "-d", "-s", "over", "-x", "110", "-y", "30", "-c", "/", f"sleep 1; cat {lines}; sleep 300")
+        over = browser.new_page(viewport={"width": 960, "height": 400})
+        over.on("pageerror", lambda e: errors.append(str(e)))
+        for result in over_text(over, app): check(*result)
+        over.close(); app.tmux("kill-session", "-t", "=over")
         # A tab dragged to an end of the tabs scrolls them, so it can go to a place that was not visible.
         for n in range(6): app.tmux("new-session", "-d", "-s", f"many{n}", "-c", "/", "sleep 300")
         many = browser.new_page(viewport={"width": 700, "height": 520})
