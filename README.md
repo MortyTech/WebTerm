@@ -4,7 +4,7 @@
 
 **Claude Code in your browser, with voice typing and real right-to-left text, from your laptop or your phone.**
 
-I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page and Claude keeps working; on a server, you can close the laptop too. Everything is there when you come back.
+I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page and Claude keeps working; on a server, you can close the laptop too. Everything is there when you come back, **even after the server reboots**: your sessions open again with their windows, panes and folders, and Claude Code continues the same conversations.
 
 <div dir="rtl">
 
@@ -16,6 +16,7 @@ I made WebTerm for my own daily work with [Claude Code](https://claude.com/claud
 - **به‌جای تایپ، حرف بزن**؛ فارسیِ قاطی با انگلیسی رو هم می‌فهمه
 - **۹ فونت فارسی** از زنده‌یاد صابر راستی‌کردار
 - **صفحه رو ببند، کارت ادامه داره**؛ Claude روی سرور کار می‌کنه و وقتی برگردی همه‌چیز سر جاشه
+- **حتی اگه سرور ریبوت بشه، سشن‌هات برمی‌گردن**؛ با همون پنجره‌ها و پوشه‌ها، و Claude Code همون گفتگوها رو ادامه می‌ده
 
 [نصب](#install) فقط یه دستوره.
 
@@ -145,7 +146,7 @@ The first start asks for a password. Then open <http://localhost:7443>.
 
 پایتون 3.10 یا جدیدتر و tmux لازم داری. دستور مخصوص سیستم خودت رو از بالا بزن (لینوکس و مک با `uv` یا `pipx`، اندروید توی Termux) و بعد `webterm` رو اجرا کن. بار اول یه رمز ازت می‌خواد؛ بعدش <http://localhost:7443> رو باز کن.
 
-اگه می‌خوای همیشه و بعد از هر ریستارت خودش بالا بیاد، `webterm install` رو بزن. برای باز کردنش از یه دستگاه دیگه، [این بخش](#open-it-from-another-device) رو بخون.
+اگه می‌خوای بعد از هر ریبوت خودش بالا بیاد و سشن‌هات رو برگردونه، `webterm install` رو بزن. برای باز کردنش از یه دستگاه دیگه، [این بخش](#open-it-from-another-device) رو بخون.
 
 </div>
 
