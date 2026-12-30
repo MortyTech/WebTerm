@@ -19,6 +19,7 @@ from . import config as settings
 from . import notes
 from . import search
 from . import sessions as saved_sessions
+from . import voice
 
 STATIC = Path(__file__).resolve().parent / "static"
 SOCKET = os.environ.get("WEBTERM_TMUX_SOCKET")      # for tests
@@ -115,7 +116,7 @@ async def index(request):
     if settings.needs_login(request.app.state.config):
         return FileResponse(STATIC / "index.html")
     page = (STATIC / "index.html").read_text(encoding="utf-8")
-    return HTMLResponse(page.replace('<button id="logout">', '<button id="logout" hidden>'))
+    return HTMLResponse(page.replace('<button id="logout"', '<button id="logout" hidden'))
 
 
 async def login(request):
@@ -212,6 +213,63 @@ async def upload(request):
     with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
         f.write(data)
     return JSONResponse({"path": str(path)})
+
+
+async def has_voice(request):
+    return JSONResponse({"on": bool(voice.key())})
+
+
+async def write_voice(request):
+    """A recording comes in, its text goes out. Nothing is kept."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > voice.AUDIO_MAX:
+            return JSONResponse({"error": "The recording is too long"}, 413)
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        return JSONResponse({"error": "Only WAV recordings are supported"}, 415)
+    try:
+        return JSONResponse({"text": await asyncio.to_thread(voice.write_down, bytes(data))})
+    except voice.VoiceError as e:
+        return JSONResponse({"error": str(e), "key": isinstance(e, voice.KeyProblem)}, 502)
+
+
+async def voice_key(request):
+    new = (await read_json(request) or {}).get("key")
+    if not isinstance(new, str):
+        return JSONResponse({"error": "Bad request"}, 400)
+    try:
+        await asyncio.to_thread(voice.save_key, new.strip())
+    except voice.VoiceError as e:
+        return JSONResponse({"error": str(e)}, 400)
+    return JSONResponse({"ok": True})
+
+
+async def live_voice(ws):
+    """The sound comes in pieces while somebody speaks, then "end". The words go back at once."""
+    await ws.accept()
+
+    async def sound():
+        size = 0
+        while True:
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                raise WebSocketDisconnect
+            size += len(message.get("bytes") or b"")
+            if message.get("text") == "end" or size > voice.AUDIO_MAX:
+                return
+            if message.get("bytes"):
+                yield message["bytes"]
+
+    async def tell(text):
+        await ws.send_text(json.dumps({"t": "words", "text": text}))
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        try:
+            answer = {"t": "done", "text": await voice.live(sound(), tell)}
+        except voice.VoiceError as e:
+            answer = {"t": "error", "error": str(e)}
+        await ws.send_text(json.dumps(answer))
+        await ws.close()
 
 
 async def get_notes(request):
@@ -514,9 +572,13 @@ def make_app(config):
         Route("/api/sessions", list_sessions, methods=["GET"]),
         Route("/api/sessions", change_session, methods=["POST"]),
         Route("/api/upload", upload, methods=["POST"]),
+        Route("/api/voice", has_voice, methods=["GET"]),
+        Route("/api/voice", write_voice, methods=["POST"]),
+        Route("/api/voice/key", voice_key, methods=["POST"]),
         Route("/api/notes", get_notes, methods=["GET"]),
         Route("/api/notes", save_notes, methods=["POST"]),
         WebSocketRoute("/ws", terminal),
+        WebSocketRoute("/ws/voice", live_voice),
         Mount("/static", StaticFiles(directory=STATIC)),
     ])
     app.state.config = config

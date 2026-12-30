@@ -145,3 +145,33 @@ test("a growing input box does not move the selection", () => {
   t.update(["● answer", "  more", "", "────", "❯", "────", "  auto mode", "", "", ""]); assert.equal(t.offset, 0);
   t.update(["  more", "", "● next", "  text", "", "────", "❯", "────", "  auto mode", ""]); assert.equal(t.offset, 1);
 });
+test("a recording becomes a WAV file", () => {
+  const { wavOf } = require(S + "voice.js"), b = Buffer.from(wavOf([Int16Array.from([0, 5]), Int16Array.from([-7, 32767])]));
+  assert.equal(b.length, 52);
+  assert.equal(b.toString("latin1", 0, 4) + b.toString("latin1", 8, 16), "RIFFWAVEfmt ");
+  assert.equal(b.readUInt32LE(24), 16000);
+  assert.deepEqual([0, 1, 2, 3].map(i => b.readInt16LE(44 + i * 2)), [0, 5, -7, 32767]);
+});
+test("a recording ends after a pause, not between words", () => {
+  const { Ear } = require(S + "voice.js");
+  const run = (noise, parts) => {         // [seconds, loudness, are there new words]: when does it end?
+    const ear = new Ear(0);
+    let now = 0, n = 0;
+    for (const [seconds, loud, words] of parts) for (let i = 0; i < seconds * 10; i++) {
+      now += 100;
+      ear.hear(Int16Array.from({ length: 1600 }, (_, k) => (k % 2 ? 1 : -1) * (noise * (1 + (i % 3) / 5) + (i % 4 ? loud : 0))), now);
+      if (words && i % 5 === 0) ear.read("w" + n++, now);
+      if (ear.done(now)) return now / 1000;
+    }
+    return null;
+  };
+  for (const noise of [0, 60, 500]) {
+    const end = run(noise, [[3, 4000, true], [1.5, 0, false], [3, 4000, true], [5, 0, false]]);
+    assert.ok(end > 9.3 && end < 9.8, `${noise}: ${end}`);
+  }
+  assert.equal(run(50, [[2, 4000, true], [1.8, 0, false], [1, 4000, true]]), null);
+  assert.equal(run(50, [[9, 0, false], [2, 4000, true]]), null);                 // time to think first
+  assert.equal(run(50, [[20, 0, false]]), 10);
+  const other = run(50, [[3, 4000, true], [20, 3000, false]]);                   // somebody else, or music
+  assert.ok(other > 8 && other < 9.1, other);
+});

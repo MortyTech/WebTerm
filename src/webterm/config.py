@@ -8,6 +8,7 @@ CONFIG = HOME / "config.json"
 IMAGES = HOME / "images"            # pasted and dropped pictures
 SESSIONS = HOME / "sessions.json"   # for restoring after a reboot
 NOTES = HOME / "notes.txt"
+VOICE_KEY = HOME / "gemini-key"     # for voice typing
 LOG = HOME / "webterm.log"
 MAC = sys.platform == "darwin"
 TERMUX = "com.termux" in os.environ.get("PREFIX", "")

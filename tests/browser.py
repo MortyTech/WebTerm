@@ -412,7 +412,7 @@ finally:
         bell = "getComputedStyle(document.querySelector('#alerts svg'))"
         off = page.evaluate(f"[{bell}.fill, document.querySelector('#alerts').getAttribute('aria-pressed')]")
         page.evaluate("document.querySelector('#alerts').setAttribute('aria-pressed', true)")
-        on = page.evaluate(f"[{bell}.fill === getComputedStyle(document.querySelector('#direction')).color, {bell}.fill]")
+        on = page.evaluate(f"[{bell}.fill === getComputedStyle(document.querySelector('#alerts')).color && {bell}.fill !== getComputedStyle(document.querySelector('#look')).color, {bell}.fill]")
         check("the bell is empty when off and full when on", off == ["none", "false"] and on[0], (off, on))
         shot(page, "../.work/usage2.png")
         page.evaluate("document.querySelector('#alerts').setAttribute('aria-pressed', false)")
@@ -436,11 +436,12 @@ finally:
         page.evaluate("setTheme('midnight')")
         problems, seen = [], set()
         for n in range(page.evaluate("FONTS.length")):
-            page.click("#font")
+            page.click("#look")
             if n == 0:
                 page.wait_for_timeout(500)
                 shot(page, "fonts.png")
             page.locator("#fonts button").nth(n).click()
+            page.keyboard.press("Escape")
             page.wait_for_timeout(250)
             r = page.evaluate("""() => { const w = active.rows.map(r => [...r.querySelectorAll('b.rtl')]).flat();
               return { id: font.id, loaded: document.fonts.check(`14px ${font.id}Grid`, 'سلام'), used: getComputedStyle(active.grid).fontFamily.split(',')[0],
@@ -453,12 +454,14 @@ finally:
         page.wait_for_timeout(900)
         check("the font is remembered", page.evaluate("[font.id, getComputedStyle(active.grid).fontFamily.split(',')[0]]") == ["VazirCode", "VazirCodeGrid"])
         shot(page, "../.work/code.png")
-        page.click("#font")
+        page.click("#look")
         page.locator("#fonts button").nth(0).click()
+        still = page.is_visible("#looks"); page.keyboard.press("Escape"); page.wait_for_timeout(100)
+        check("the menu of the look stays open to try some, then the typing goes on", still and not page.is_visible("#looks") and page.evaluate("document.activeElement === active.term.textarea"))
         page.wait_for_timeout(200)
         page.keyboard.press("Control+Digit1")
         check("Ctrl+1", page.evaluate("active.name") == "server")
-        check("no key bar on a computer", not page.locator("#keys").is_visible() and page.locator("#theme").is_visible())
+        check("no key bar on a computer", not page.locator("#keys").is_visible() and page.locator("#look").is_visible())
         page.close()
         # phone
         phone = browser.new_context(**p.devices["Pixel 7"])
@@ -884,7 +887,7 @@ finally:
         shot(page, "phone-light.png")
         page.evaluate("setTheme('midnight')")
         page.tap("#more")
-        page.tap("#theme")
+        page.tap("#look")
         page.tap("#themes >> text=Dracula")
         page.wait_for_timeout(200)
         check("menu and themes on a phone", page.evaluate("theme.id") == "dracula")

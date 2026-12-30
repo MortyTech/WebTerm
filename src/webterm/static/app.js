@@ -66,11 +66,11 @@ function drawThemes() {
       s.className = "swatch"; s.style.background = t.bg; s.style.color = t.fg; s.append("A");
       for (const n of [1, 2, 4]) { const i = document.createElement("i"); i.style.background = readable(t.ansi[n], t.bg, t.min); s.append(i); }
       b.append(s, t.name);
-      b.onclick = () => { store.set("theme", t.id); $("themes").hidePopover(); setTheme(t.id); active?.term.focus(); };
+      b.onclick = () => { store.set("theme", t.id); setTheme(t.id); };
       return b;
     })];
   };
-  $("themes").replaceChildren(...group("Dark", false), ...group("Light", true));
+  $("themes").replaceChildren(...group("Dark themes", false), ...group("Light themes", true));
 }
 
 const touch = matchMedia("(pointer:coarse)").matches;
@@ -896,6 +896,11 @@ function sawActive() {
   if (seen.length) drawTabs();
 }
 
+// A phone may drop the connection while its gallery is open.
+async function connected(tab) {
+  for (let i = 0; i < 40 && !tab.open(); i++) await new Promise(done => setTimeout(done, 250));
+  if (!tab.open()) throw new Error("Not connected. Try again.");
+}
 async function addImages(files) {
   const tab = active, images = [...files].filter(f => f.type.startsWith("image/"));
   if (!tab) return;
@@ -907,9 +912,7 @@ async function addImages(files) {
       const data = await r.json().catch(() => ({}));
       if (r.status === 401) showLogin();
       if (!r.ok) throw new Error(data.error || "Upload failed");
-      // A phone may drop the connection while its gallery is open.
-      for (let i = 0; i < 40 && tab.ws?.readyState !== 1; i++) await new Promise(done => setTimeout(done, 250));
-      if (tab.ws?.readyState !== 1) throw new Error("Not connected. Try again.");
+      await connected(tab);
       tab.term.paste(data.path);
       tab.term.input(" ");
       toast("Image added");
@@ -1455,6 +1458,7 @@ function showLogin() { $("app").hidden = true; $("login").hidden = false; $("pas
 async function start() {
   await refresh();
   $("login").hidden = true; $("app").hidden = false;
+  api("/api/voice").then(({ on }) => { voiceOn = on; }).catch(() => {});
   await Promise.all([document.fonts.load("14px Vazirmatn", "سلام"), loadFont()]).catch(() => {});
   measure(); fitNotes();
   if (tabs.length) return refit();
@@ -1486,13 +1490,15 @@ let font = FONTS.find(f => f.id === store.get("font", "")) || FONTS[0];
 const loadFont = () => Promise.all(["", "bold "].map(w => document.fonts.load(`${w}14px ${font.id}Grid`, "سلام")));
 function drawFonts() {
   document.documentElement.style.setProperty("--fa", font.id + "Grid");
-  $("fonts").replaceChildren(...FONTS.map(f => {
+  const title = document.createElement("h2");
+  title.textContent = "Persian font";
+  $("fonts").replaceChildren(title, ...FONTS.map(f => {
     const b = document.createElement("button"), name = document.createElement("bdi"), sub = document.createElement("span");
     b.type = "button"; b.setAttribute("role", "menuitemradio"); b.setAttribute("aria-checked", f === font);
     name.textContent = f.name; name.style.fontFamily = f.id + "Grid"; sub.textContent = f.label || f.id; sub.className = "sub";
     b.append(name, sub);
     b.onclick = async () => {
-      font = f; store.set("font", f.id); $("fonts").hidePopover(); active?.term.focus();
+      font = f; store.set("font", f.id); drawFonts();
       await loadFont().catch(() => {});       // widths are measured, so the font must be there first
       if (font === f) { drawFonts(); refit(); }
     };
@@ -1529,7 +1535,7 @@ async function pasteClipboard() {
 const picker = document.createElement("input");
 picker.type = "file"; picker.multiple = true; picker.accept = "image/png,image/jpeg,image/gif,image/webp";
 picker.onchange = () => { addImages(picker.files); picker.value = ""; };
-const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["📎", "", "Add an image"], ["Paste", "", "Paste text or an image"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
+const KEYS = [["⌨", "", "Keyboard"], ["⇧⏎", "\x1b\r", "New line"], ["📎", "", "Add an image"], ["🎤", "", "Voice typing"], ["Paste", "", "Paste text or an image"], ["Esc", "\x1b"], ["Tab", "\t"], ["⇧Tab", "\x1b[Z", "Shift+Tab"], ["Ctrl"], ["^C", "\x03", "Ctrl+C"],
   ["←", "ArrowLeft", "Left"], ["↑", "ArrowUp", "Up"], ["↓", "ArrowDown", "Down"], ["→", "ArrowRight", "Right"], ["/", "/"], ["|", "|"]];
 $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
   const b = button(label, title || label, () => {
@@ -1537,17 +1543,23 @@ $("keys").replaceChildren(...KEYS.map(([label, seq, title]) => {
     if (label === "⌨") return document.activeElement === active.term.textarea && $("app").clientHeight < screen.height * 0.7
       ? active.term.textarea.blur() : active.openKeyboard();
     if (label === "📎") return picker.click();
+    if (label === "🎤") return;       // voiceButton
     if (label === "Paste") return pasteClipboard();
     if (!seq) return setCtrl(!ctrlOn);
     active.term.input(seq.startsWith("Arrow") ? active.arrow(seq) : seq);
   });
+  if (label === "🎤") b.dataset.voice = "";
   if (label === "Ctrl") { b.dataset.ctrl = ""; b.setAttribute("aria-pressed", false); }
   b.onpointerdown = e => e.preventDefault();     // keep the phone keyboard as it is
   return b;
 }));
+$("mic").onmousedown = e => e.preventDefault();      // the notes keep the cursor
+$("mic").addEventListener("pointerup", () => showTools(false));
+document.querySelectorAll("[data-voice]").forEach(voiceButton);
+keyForm();
 const showTools = on => { $("tools").classList.toggle("open", on); $("more").setAttribute("aria-expanded", on); };
 $("more").onclick = () => showTools(!$("tools").classList.contains("open"));
-document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#themes,#fonts,#layouts")) showTools(false); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#looks,#layouts")) showTools(false); });
 $("add").onclick = showMenu;
 const showAlerts = () => $("alerts").setAttribute("aria-pressed", alerts && window.Notification?.permission === "granted");
 $("alerts").onclick = async () => {
@@ -1603,14 +1615,19 @@ $("smaller").onclick = () => resizeText(-1);
 $("bigger").onclick = () => resizeText(1);
 $("direction").onclick = () => {
   autoRtl = !autoRtl; store.set("auto", autoRtl);
-  $("direction").setAttribute("aria-pressed", autoRtl);
+  $("direction").setAttribute("aria-checked", autoRtl);
   for (const t of onPage()) { t.keys = []; t.draw(); }
-  active?.term.focus();
   notes.editor.render();
 };
-$("direction").setAttribute("aria-pressed", autoRtl);
+$("direction").setAttribute("aria-checked", autoRtl);
+// The menu stays open, to try some. The typing goes on when it closes.
+$("looks").addEventListener("toggle", e => { if (e.newState === "closed") { showTools(false); active?.term.focus(); } });
 $("logout").onclick = async () => { await api("/api/logout", {}); location.reload(); };
 document.addEventListener("keydown", e => {
+  if ($("voice-key").open) return;
+  // A choice draws its menu again, and the focus is gone: Esc must still close it, and never reach Claude.
+  if (e.key === "Escape" && $("looks").matches(":popover-open")) { e.preventDefault(); e.stopPropagation(); return $("looks").hidePopover(); }
+  if (e.key === "Escape" && voice) { e.preventDefault(); e.stopPropagation(); dropVoice(); return toast("Voice typing canceled", true); }
   // Fn+Ctrl with an arrow, F, C or R moves windows on a Mac. Fn makes Home, End, PageUp and PageDown of the
   // arrows, and macOS gets these keys only when the page does not take them.
   if (isMac && e.ctrlKey && !e.metaKey && (/^(Home|End|PageUp|PageDown)$/.test(e.key) ||

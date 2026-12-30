@@ -112,6 +112,18 @@ def password(args):
     print("Saved. Restart WebTerm to use it.")
 
 
+def voice(args):
+    key = (getpass.getpass("Gemini API key, from https://aistudio.google.com/apikey (empty turns voice typing off): ")
+           if sys.stdin.isatty() else sys.stdin.readline()).strip()
+    if key and not (key.isascii() and key.isprintable() and " " not in key):
+        raise ConfigError("That is not a key")
+    if key:
+        settings.private_write(settings.VOICE_KEY, key)
+    else:
+        settings.VOICE_KEY.unlink(missing_ok=True)
+    print(f"Voice typing is {'on' if key else 'off'}. Load the page again.")
+
+
 def systemd():
     """(systemctl command, unit file)"""
     if os.getuid() == 0:
@@ -206,6 +218,7 @@ def main():
     commands.add_parser("install", parents=[options], help="start it now and at every boot or login").set_defaults(call=install)
     commands.add_parser("uninstall", help="undo install").set_defaults(call=uninstall)
     commands.add_parser("password", help="change the password").set_defaults(call=password)
+    commands.add_parser("voice", help="set the Gemini key for voice typing").set_defaults(call=voice)
     argv = sys.argv[1:]
     if not argv or (argv[0].startswith("-") and argv[0] not in ("-h", "--help", "--version")):
         argv = ["run", *argv]

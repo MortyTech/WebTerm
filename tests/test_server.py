@@ -206,7 +206,7 @@ def test_without_a_password(tmp_path):
                 break
             except OSError:
                 time.sleep(0.1)
-        assert b'<button id="logout" hidden>' in a.call("GET", "/")[1]
+        assert b'<button id="logout" hidden' in a.call("GET", "/")[1]
         assert a.call("GET", "/api/sessions")[0] == 200
         status, data, _ = a.call("POST", "/api/sessions", {"action": "new", "name": "free"})
         assert status == 200

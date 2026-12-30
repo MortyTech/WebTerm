@@ -2,11 +2,26 @@
 
 > **In loving memory of [Saber Rastikerdar](https://github.com/rastikerdar) (صابر راستی‌کردار, 1986–2023)**, who designed Vazirmatn, Sahel, Samim, Shabnam, Parastoo, Gandom, Tanha, Nahid and Vazir Code, and gave them all to the world for free. Every Persian word in WebTerm is written with one of these fonts. Thank you, Saber.
 
-**Claude Code in your browser, with real right-to-left text, from your laptop or your phone.**
+**Claude Code in your browser, with voice typing and real right-to-left text, from your laptop or your phone.**
 
 I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page and Claude keeps working; on a server, you can close the laptop too. Everything is there when you come back.
 
 ![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
+
+## Speak instead of typing
+
+Press the microphone and speak: the words appear at once, and the tidy text goes where you were typing, in Claude Code, a shell or your notes. You send it yourself.
+
+![Voice typing](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/voice.png)
+
+- **It understands mixed speech**, such as a Persian sentence full of English technical words
+- **It tidies up**: no "um"s, and when you correct yourself ("port 8080, no, sorry, 7443") only the correction stays
+- **Click** and speak; it ends by itself after a pause of two seconds. Or **hold the button** like a walkie-talkie and let go at the end. `Esc` throws the recording away
+- **Free to use** with your own key from Google
+
+**Set it up once:** press the microphone. WebTerm shows where to create a free Gemini key ([Google AI Studio](https://aistudio.google.com/apikey), no billing needed) and where to paste it. In a terminal, `webterm voice` does the same, and an empty key turns it off. The key stays on your machine, in `~/.webterm/gemini-key`.
+
+Your voice goes to Google's Gemini. The free tier has limits, and Google may use what you say to improve its products, so don't speak secrets. Browsers allow the microphone only over HTTPS or on `localhost`.
 
 ## Made for Claude Code
 
@@ -94,6 +109,7 @@ pip install --force-reinstall --no-deps https://github.com/MortyTech/WebTerm/arc
 | `webterm install` | Start now and at every boot or login (systemd, launchd or Termux:Boot) |
 | `webterm uninstall` | Undo that |
 | `webterm password` | Change the password |
+| `webterm voice` | Set the Gemini key for [voice typing](#speak-instead-of-typing); an empty one turns it off |
 
 `webterm install` takes the same options, for example `webterm install --no-password`. Without a password, everyone who can reach the page can run commands as you: every user of this device, and with `--listen 0.0.0.0` or a proxy also other devices. Open it by its IP or as `localhost` then; other names are refused, except through `--behind-https`, so that no website can reach your terminal.
 
@@ -112,7 +128,7 @@ Settings, images and the list of sessions are in `~/.webterm`.
 WebTerm is a full shell on your machine, so it only listens on the device itself unless you say otherwise. To reach it from elsewhere, use one of these:
 
 - **SSH tunnel:** `ssh -L 7443:localhost:7443 you@server`, then open <http://localhost:7443>.
-- **Directly, in a network you trust** such as your VPN: `webterm --listen 0.0.0.0:7443` accepts connections on every address of the device; give one IP instead of `0.0.0.0` to use only that one. This is plain HTTP: your password and everything you type can be read on the way, so don't use it on the open internet. Browsers also allow notifications and the Paste key only over HTTPS. `webterm --listen localhost:7443` closes it again.
+- **Directly, in a network you trust** such as your VPN: `webterm --listen 0.0.0.0:7443` accepts connections on every address of the device; give one IP instead of `0.0.0.0` to use only that one. This is plain HTTP: your password and everything you type can be read on the way, so don't use it on the open internet. Browsers also allow the microphone, notifications and the Paste key only over HTTPS. `webterm --listen localhost:7443` closes it again.
 - **HTTPS proxy:** start it once with `webterm --behind-https` and put nginx, Caddy or similar in front. Limit who can connect, for example to your VPN address.
 
 ```nginx
@@ -142,6 +158,7 @@ pytest tests                    # needs tmux
 node --test tests/static.test.js
 python tests/browser.py         # needs playwright and Chromium
 python tests/notes.py           # the notes; also: firefox, webkit
+python tests/voice.py           # voice typing, with an imitation of Gemini; also: firefox
 python tests/mac_keys.py        # the keys that move windows on a Mac
 python tests/reconnect.py       # the line about a lost connection
 python tests/screenshots.py docs   # draws the pictures above again
