@@ -43,7 +43,7 @@ header button[aria-pressed=true]{color:var(--accent)}
 .screen{position:absolute;inset:0;padding:6px 8px;overflow:hidden}
 .screen.hide{visibility:hidden}
 .engine{position:absolute;inset:0;opacity:0;pointer-events:none;overflow:hidden}
-.grid,#probe,#note-text{font-family:var(--fa,VazirmatnGrid),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:none}
+.grid,#probe,#note-text{font-family:var(--fa,VazirmatnGrid),var(--emoji,SystemEmoji),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:none}
 .grid{position:relative;cursor:text;line-height:var(--h);user-select:text;-webkit-user-select:text}
 .r{height:var(--h);white-space:pre;overflow:hidden;direction:ltr}
 .r>b{font-weight:inherit;display:inline-block;height:var(--h);vertical-align:top;overflow:hidden;white-space:pre;unicode-bidi:isolate}
@@ -74,11 +74,11 @@ header button[aria-pressed=true]{color:var(--accent)}
 #screens.drop::after{content:"Drop the image to add it";position:absolute;z-index:5;inset:var(--drop,8px);display:grid;place-items:center;font-size:20px;background:var(--bg);border:2px dashed var(--accent);border-radius:10px}
 .screen.link .grid{cursor:pointer}
 #toast{position:fixed;bottom:44px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
-:is(#looks,#layouts){position:fixed;inset:52px 8px auto auto;margin:0;width:236px;max-height:calc(100vh - 64px);overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px #0005}
-:is(#looks,#layouts) h2{margin:8px 10px 4px;font-size:13px;font-weight:600;color:var(--dim)}
-:is(#looks,#layouts) button{display:flex;align-items:center;gap:10px;width:100%;padding:5px 8px}
-:is(#looks,#layouts) button[aria-checked=true]{background:var(--hover);font-weight:600}
-:is(#looks,#layouts) button[aria-checked=true]::after{content:"\2713";margin-left:auto;color:var(--accent)}
+:is(#looks,#layouts,#emojis){position:fixed;inset:52px 8px auto auto;margin:0;width:236px;max-height:calc(100vh - 64px);overflow:auto;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px #0005}
+:is(#looks,#layouts,#emojis) h2{margin:8px 10px 4px;font-size:13px;font-weight:600;color:var(--dim)}
+:is(#looks,#layouts,#emojis) button{display:flex;align-items:center;gap:10px;width:100%;padding:5px 8px}
+:is(#looks,#layouts,#emojis) button[aria-checked=true]{background:var(--hover);font-weight:600}
+:is(#looks,#layouts,#emojis) button[aria-checked=true]::after{content:"\2713";margin-left:auto;color:var(--accent)}
 .swatch{width:46px;height:24px;border-radius:4px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:3px;font:600 12px Menlo,monospace}
 .swatch i{width:5px;height:12px;border-radius:1px}
 .tab .num{margin-left:12px;margin-right:-18px;font-size:13px;color:var(--dim);cursor:pointer}
@@ -95,15 +95,15 @@ html,body{overscroll-behavior:none}
   #keys button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
   .tab .num{display:none}
 }
-#alerts,#note,#find,#layout,#mic,#look,#logout{display:flex;align-items:center;gap:8px}
-#alerts svg,#note svg,#find svg,#layout svg,#mic svg,#look svg,#logout svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#alerts,#note,#find,#layout,#mic,#look,#logout,#emoji{display:flex;align-items:center;gap:8px}
+#alerts svg,#note svg,#find svg,#layout svg,#mic svg,#look svg,#logout svg,#emoji svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 #alerts[aria-pressed=true] svg{fill:currentColor}
-#alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span{display:none}
+#alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span{display:none}
 @media (max-width:760px){
   #more{display:block}
   #tools{display:none;position:fixed;z-index:5;top:52px;right:8px;flex-direction:column;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px #0005}
   #tools.open{display:flex}
-  #alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span{display:inline}
+  #alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span{display:inline}
   #tools button{text-align:start;padding:10px 14px}
   .tab .name{min-width:84px;max-width:180px}
 }
@@ -212,3 +212,13 @@ header #mic[aria-pressed=true]{color:#ff5d55}
 #looks:popover-open{display:grid;grid-template-columns:auto auto;gap:0 14px;align-items:start}
 #looks #direction{grid-column:1/-1}
 @media (max-width:760px){#looks:popover-open{grid-template-columns:1fr}}
+.sign{font-family:var(--emoji-all,SystemEmoji),var(--fa,VazirmatnGrid),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace}
+.tab .name,#said p{font-family:system-ui,var(--emoji,SystemEmoji),Vazirmatn,sans-serif}
+#emojis{width:min(378px,calc(100vw - 16px));overflow:hidden}
+#emojis:popover-open{display:flex;flex-direction:column;gap:6px}
+#emoji-text{padding:7px 10px;background:var(--field);border:1px solid var(--line);border-radius:6px}
+#emoji-list{overflow-y:auto;height:min(330px,calc(100vh - 130px));overscroll-behavior:contain}
+#emoji-list section{content-visibility:auto;contain-intrinsic-size:auto calc(var(--rows)*39px + 30px)}
+#emoji-list section>div{display:grid;grid-template-columns:repeat(9,1fr)}
+#emoji-list button{display:block;width:auto;height:39px;padding:0;text-align:center;font:23px/1 var(--emoji-all,SystemEmoji),"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+@media (pointer:coarse){#emoji-text{font-size:16px}}

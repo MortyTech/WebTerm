@@ -660,6 +660,7 @@ class Tab {
       const s = document.createElement("span");
       if (css) s.style.cssText = css;
       if (odd) { s.style.display = "inline-block"; s.style.width = cells[start].w * cell.w + "px"; s.style.height = "var(--h)"; s.style.verticalAlign = "top"; }
+      if (text.includes("\ufe0f")) s.className = "sign";
       // An older tmux gives such an emoji one column only: make it small enough to be whole.
       if (odd && cells[start].w === 1 && text.includes("\ufe0f")) s.style.fontSize = ".5em";
       if (odd && boxScale !== 1 && /[\u2500-\u259f]/.test(text)) {
@@ -1557,9 +1558,10 @@ $("mic").onmousedown = e => e.preventDefault();      // the notes keep the curso
 $("mic").addEventListener("pointerup", () => showTools(false));
 document.querySelectorAll("[data-voice]").forEach(voiceButton);
 keyForm();
+emojiMenu(); drawEmojiFonts();
 const showTools = on => { $("tools").classList.toggle("open", on); $("more").setAttribute("aria-expanded", on); };
 $("more").onclick = () => showTools(!$("tools").classList.contains("open"));
-document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#looks,#layouts")) showTools(false); });
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#looks,#layouts,#emojis")) showTools(false); });
 $("add").onclick = showMenu;
 const showAlerts = () => $("alerts").setAttribute("aria-pressed", alerts && window.Notification?.permission === "granted");
 $("alerts").onclick = async () => {

@@ -60,6 +60,7 @@ Press the pin in it to keep the notes on top, in a small window over every sessi
 - **Tabs side by side**: choose two or three columns or another layout in the bar and pick a tab for each part, or drag a tab down onto a side of the page; drag the line between them to resize
 - **Pinned tabs** stay first and never move, and can't be closed by accident
 - **Selecting text copies it**, and the highlight stays on its text while you scroll. Scroll while dragging to take more; hold `Alt` (`Option` on a Mac) to select a rectangle
+- **Emoji** from a button, with a search in English and Persian; drawn as on your device, or everywhere the same with Google's Noto
 - **12 themes**, light and dark, with readable colors in each
 - **Works on phones**: extra keys (Esc, Tab, Ctrl, arrows), swipe to scroll (sideways too, for the wide tables of Claude Code), add to the home screen
 
@@ -159,6 +160,7 @@ node --test tests/static.test.js
 python tests/browser.py         # needs playwright and Chromium
 python tests/notes.py           # the notes; also: firefox, webkit
 python tests/voice.py           # voice typing, with an imitation of Gemini; also: firefox
+python tests/emoji.py           # the emoji button; also: firefox, webkit
 python tests/mac_keys.py        # the keys that move windows on a Mac
 python tests/reconnect.py       # the line about a lost connection
 python tests/screenshots.py docs   # draws the pictures above again
@@ -166,6 +168,6 @@ python tests/screenshots.py docs   # draws the pictures above again
 
 ## License
 
-MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`.
+MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`. Also includes Noto Color Emoji by Google (OFL) and the emoji list of Unicode (Unicode License).
 
 WebTerm is an independent project, not made or endorsed by Anthropic.

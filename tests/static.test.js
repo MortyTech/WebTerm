@@ -175,3 +175,12 @@ test("a recording ends after a pause, not between words", () => {
   const other = run(50, [[3, 4000, true], [20, 3000, false]]);                   // somebody else, or music
   assert.ok(other > 8 && other < 9.1, other);
 });
+test("emoji are found by English and Persian words", () => {
+  const { findEmoji } = require(S + "emojis.js"), groups = JSON.parse(require("node:fs").readFileSync(__dirname + "/" + S + "vendor/emoji/emoji.json"));
+  const first = text => findEmoji(groups, text).slice(0, 8).map(e => e[0]);
+  for (const [text, sign] of [["rocket", "🚀"], ["roc", "🚀"], ["موشک", "🚀"], ["قلب", "❤️"], ["red heart", "❤️"], ["Warn", "⚠️"], ["كتاب", "📖"], ["thumbs up", "👍"]])
+    assert.ok(findEmoji(groups, text).some(e => e[0] === sign), `${text}: ${first(text)}`);
+  assert.equal(first("rocket")[0], "🚀");
+  assert.deepEqual(first("qwxz"), []);
+  assert.ok(groups.flatMap(g => g[1]).length > 1800);
+});
