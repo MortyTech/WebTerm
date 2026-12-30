@@ -6,6 +6,21 @@
 
 I made WebTerm for my own daily work with [Claude Code](https://claude.com/claude-code). It runs on the machine where your code is and opens your **tmux** sessions as tabs. Close the page and Claude keeps working; on a server, you can close the laptop too. Everything is there when you come back.
 
+<div dir="rtl">
+
+**کلود کد توی مرورگر، با تایپ صوتی و فارسیِ درست و راست‌چین، روی لپ‌تاپ و گوشی.**
+
+اگه با Claude Code فارسی حرف می‌زنی، می‌دونی که ترمینال‌های معمولی متن فارسی رو به‌هم‌ریخته و برعکس نشون می‌دن. WebTerm برای همین ساخته شده:
+
+- **فارسی درست خونده می‌شه**، حتی وسط جدول و توی جمله‌هایی که انگلیسی هم دارن
+- **به‌جای تایپ، حرف بزن**؛ فارسیِ قاطی با انگلیسی رو هم می‌فهمه
+- **۹ فونت فارسی** از زنده‌یاد صابر راستی‌کردار
+- **صفحه رو ببند، کارت ادامه داره**؛ Claude روی سرور کار می‌کنه و وقتی برگردی همه‌چیز سر جاشه
+
+[نصب](#install) فقط یه دستوره.
+
+</div>
+
 ![WebTerm](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/dark.png)
 
 ## Speak instead of typing
@@ -23,6 +38,30 @@ Press the microphone and speak: the words appear at once, and the tidy text goes
 
 Your voice goes to Google's Gemini. The free tier has limits, and Google may use what you say to improve its products, so don't speak secrets. Browsers allow the microphone only over HTTPS or on `localhost`.
 
+<div dir="rtl">
+
+### تایپ صوتی
+
+دکمهٔ میکروفون رو بزن و حرف بزن. کلمه‌ها همون لحظه دیده می‌شن و آخرش متن مرتب‌شده همون‌جایی نوشته می‌شه که داشتی تایپ می‌کردی: توی Claude Code، ترمینال یا یادداشت‌ها. فرستادنش (Enter) با خودته.
+
+مثلاً اگه بگی:
+
+> خب، اِم، ببین، برو توی کانفیگ nginx، پورت رو بذار ۸۰۸۰... نه نه، ببخشید، بذارش ۷۴۴۳
+
+این نوشته می‌شه:
+
+> ببین، برو توی کانفیگ nginx، پورت رو بذار 7443.
+
+- **یه کلیک:** حرف بزن؛ بعد از دو ثانیه سکوت خودش تموم می‌شه
+- **نگه داشتن دکمه:** مثل واکی‌تاکی؛ وقتی ول کنی متن نوشته می‌شه
+- **`Esc`:** ضبط رو دور می‌ریزه
+
+**راه‌اندازی، فقط یک بار:** اولین بار که دکمه رو بزنی، یه پنجره باز می‌شه. از [Google AI Studio](https://aistudio.google.com/apikey) یه کلید رایگان بگیر و همون‌جا paste کن. لازم نیست billing رو فعال کنی. کلید فقط روی دستگاه خودت می‌مونه.
+
+صدات برای تبدیل به متن به Gemini گوگل می‌ره. نسخهٔ رایگان سقف داره و گوگل ممکنه از حرف‌هات برای بهتر کردن محصولاتش استفاده کنه، پس رمز و چیز محرمانه نگو. مرورگرها میکروفون رو فقط روی HTTPS یا `localhost` اجازه می‌دن.
+
+</div>
+
 ## Made for Claude Code
 
 - **See what every session is doing**: each tab shows whether Claude is working, has finished or needs your answer
@@ -39,6 +78,16 @@ Your voice goes to Google's Gemini. The free tier has limits, and Google may use
 - Persian, Arabic and Hebrew start on the right, English stays on the left, and **mixed lines** read correctly, also inside tables and while you type
 - Switches and paths such as `--output` and `~/reports/` keep their signs on the correct side in a Persian sentence
 - **9 Persian fonts** by Saber Rastikerdar
+
+<div dir="rtl">
+
+### فارسی و راست‌چین
+
+- خط‌های فارسی از راست شروع می‌شن و انگلیسی‌ها از چپ؛ جمله‌های قاطی هم درست خونده می‌شن، حتی توی جدول و موقع تایپ
+- سوییچ‌ها و مسیرها، مثل `--output` و `~/reports/`، وسط جملهٔ فارسی به‌هم نمی‌ریزن
+- فونت، تم و راست‌چین بودن رو از آیکون پالت بالای صفحه عوض کن
+
+</div>
 
 ![The font menu](https://raw.githubusercontent.com/MortyTech/WebTerm/main/docs/fonts.png)
 
@@ -89,6 +138,16 @@ webterm
 ```
 
 The first start asks for a password. Then open <http://localhost:7443>.
+
+<div dir="rtl">
+
+### نصب
+
+پایتون 3.10 یا جدیدتر و tmux لازم داری. دستور مخصوص سیستم خودت رو از بالا بزن (لینوکس و مک با `uv` یا `pipx`، اندروید توی Termux) و بعد `webterm` رو اجرا کن. بار اول یه رمز ازت می‌خواد؛ بعدش <http://localhost:7443> رو باز کن.
+
+اگه می‌خوای همیشه و بعد از هر ریستارت خودش بالا بیاد، `webterm install` رو بزن. برای باز کردنش از یه دستگاه دیگه، [این بخش](#open-it-from-another-device) رو بخون.
+
+</div>
 
 **Update** to the newest version with one of these, then start `webterm` again:
 
