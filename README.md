@@ -69,7 +69,7 @@ Your voice goes to Google's Gemini. The free tier has limits, and Google may use
 - **A message box like any text field**: in Claude Code's box, select with the mouse to copy, delete or type over it. Cmd+A (Ctrl+A) takes all of it
 - **Your plan at a glance**: how much of the 5-hour and weekly limits is used, at the top, with the time until it resets
 - **Alerts with sound** when Claude finishes or asks something
-- **Conversations come back after a reboot**, together with their tabs, windows, panes and folders
+- **Conversations come back after a reboot**, together with their tabs, windows, panes and folders. Claude waits for your next message and does not go on with half-done work by itself; other programs that were running are not started again
 - **One name**: double-click a tab to rename it, and the Claude Code session in it gets the same name
 - **Paste or drop a screenshot**, also from a phone, and its path goes into your message
 - **The mouse and keys just work**: clicks and scrolling reach Claude Code, and `Shift+Enter` starts a new line without any setup
@@ -146,7 +146,7 @@ The first start asks for a password. Then open <http://localhost:7443>.
 
 پایتون 3.10 یا جدیدتر و tmux لازم داری. دستور مخصوص سیستم خودت رو از بالا بزن (لینوکس و مک با `uv` یا `pipx`، اندروید توی Termux) و بعد `webterm` رو اجرا کن. بار اول یه رمز ازت می‌خواد؛ بعدش <http://localhost:7443> رو باز کن.
 
-اگه می‌خوای بعد از هر ریبوت خودش بالا بیاد و سشن‌هات رو برگردونه، `webterm install` رو بزن. برای باز کردنش از یه دستگاه دیگه، [این بخش](#open-it-from-another-device) رو بخون.
+اگه می‌خوای بعد از هر ریبوت خودش بالا بیاد و سشن‌هات رو برگردونه، `webterm install` رو بزن. بعد از ریبوت، Claude با همون گفتگو باز می‌شه ولی منتظر پیام تو می‌مونه و کار نصفه رو خودش ادامه نمی‌ده. برنامه‌های دیگه‌ای که در حال اجرا بودن هم دوباره اجرا نمی‌شن. برای باز کردنش از یه دستگاه دیگه، [این بخش](#open-it-from-another-device) رو بخون.
 
 </div>
 
