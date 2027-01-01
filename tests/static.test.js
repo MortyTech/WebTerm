@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows, drawings } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { readStrikes, writeStrikes } = require(S + "notes.js");
 const { Track } = require(S + "track.js");
@@ -47,6 +47,22 @@ test("columns of a Persian block go from right to left", () => {
   assert.deepEqual(p.map(q => [...s].slice(q.from, q.to).join("").trim()), ["", "نام", "status", "سرور"]);
   assert.deepEqual(p.slice(1).map(q => n - q.to - q.shift), [0, 6, 15]);              // free columns on the right
 });
+test("a drawing with branches keeps its columns", () => {
+  const draw = ["  سرویس‌ها ──► collector ──► SigNoz    (همه چیز)", "                       └──► Langfuse  (همه چیز)  ◄── مشکل اینجاست"];
+  assert.deepEqual(drawings(["متن", "", ...draw, "", "- متن"]), [false, false, true, true, false, false]);
+  assert.deepEqual(drawings(["کاربر", "  │", "  ▼", "سرور"]), [true, true, true, true]);
+  for (const t of [["کاربر ──► سرور"], ["├── src   پوشه", "└── docs"], ["┌────┬────┐", "│ نام │ a → b │", "└────┴────┘"]]) assert.ok(!drawings(t).includes(true), t[0]);
+  assert.ok(!drawings(["متن │ a", "└──► │ b", "متن  │ c", "متن  │ d", "متن  │ e"].map(l => l.replace(/ *│/, "").padEnd(8) + "│ x")).includes(true));   // two panes
+  const parts = draw.map(s => splitRow(cells(s), false, false, false, null, true).map(p => ({ ...p, t: [...s].slice(p.from, p.to).join("") })));
+  parts.forEach((p, y) => assert.equal(p.map(q => q.t).join(""), draw[y]));
+  assert.deepEqual(parts.map(p => p.filter(q => q.rtl).map(q => q.t)), [["سرویس‌ها", "(همه چیز)"], ["(همه چیز)", "مشکل اینجاست"]]);
+  assert.ok(parts.flat().every(q => !q.shift));
+});
+test("a line with an arrow points to the next part in a sentence", () => {
+  const s = [..."سرویس ──► nginx ──► API ◄── مشکل"], at = c => s.flatMap((x, i) => x === c ? [i] : []);
+  assert.deepEqual([...turnedArrows(s)].sort((a, b) => a - b), [...at("►"), ...at("◄")]);
+  assert.equal(lineMarks(s).size, 3);
+});
 test("a pipe in a sentence is not a border", () => {
   const line = "- نصبش با curl | sh است.";
   assert.deepEqual(rtl(line), [line]);
@@ -64,7 +80,7 @@ test("a short line between words is a part of the sentence", () => {
 });
 test("the text after a line is on its left", () => {
   assert.deepEqual([...lineMarks([..."سرور ══ mTLS ══ ztunnel"])], [5, 13]);
-  assert.deepEqual([...lineMarks([..."A ──▶ B ──"])], []);
+  assert.deepEqual([...lineMarks([..."A ──▶ B ──"])], [2]);
 });
 test("a button over the text stays, the sentence goes around it", () => {
   const draw = (s, a, b) => splitRow(cells(s), false, false, false, [a, b]).map(p => [[...s].slice(p.from, p.to).join("").trim(), p.from + (p.shift || 0), p.to + (p.shift || 0), p.rtl]).filter(p => p[0]);

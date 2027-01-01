@@ -766,6 +766,12 @@ finally:
         over = browser.new_page(viewport={"width": 960, "height": 400})
         over.on("pageerror", lambda e: errors.append(str(e)))
         for result in over_text(over, app): check(*result)
+        lines.write_text("  سرویس‌ها ──► collector ──► SigNoz    (همه)\n                       └──► Langfuse  (همه)  ◄── مشکل\n")
+        app.tmux("respawn-pane", "-k", "-t", "=over:", f"clear; cat {lines}; sleep 300"); over.wait_for_timeout(1200)
+        got = over.evaluate("""() => { const left = active.grid.getBoundingClientRect().left, y = active.texts.findIndex(t => t.includes('SigNoz'));
+          return [['collector', 0], ['SigNoz', 0], ['└', 1], ['Langfuse', 1], ['◄', 1], ['مشکل', 1]].map(([word, n]) => { const w = document.createTreeWalker(active.rows[y + n], 4), r = document.createRange();
+            for (let t; t = w.nextNode();) { const i = t.data.indexOf(word); if (i >= 0) { r.setStart(t, i); r.setEnd(t, i + word.length); return Math.round((r.getBoundingClientRect().left - left) / cell.w); } } }); }""")
+        check("a drawing with branches keeps its columns", got[:5] == [14, 28, 23, 28, 45] and 48 <= got[5] <= 50, got)
         over.close(); app.tmux("kill-session", "-t", "=over")
         # A tab dragged to an end of the tabs scrolls them, so it can go to a place that was not visible.
         for n in range(6): app.tmux("new-session", "-d", "-s", f"many{n}", "-c", "/", "sleep 300")

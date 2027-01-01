@@ -54,17 +54,21 @@ function ltrRuns(texts) {
 // The places that need an invisible left-to-right mark for that.
 const ltrMarks = texts => new Set(ltrRuns(texts).flatMap(r => [...(r.start ? [r.from] : []), ...(r.end ? [r.to] : [])]));
 
-// "mTLS ══ ztunnel" in a Persian sentence: the line stands between two parts, so the next one is on its left,
-// also when both are English. The places that need an invisible right-to-left mark for that.
-function lineMarks(texts) {
-  const out = new Set(), level = n => /^[─━═┄┅┈┉╌╍]$/.test(texts[n]);
+// Lines between two parts of a text, such as ══, ──► and ◄──, as [from, to].
+function levelLines(texts) {
+  const out = [], level = n => /^[─━═┄┅┈┉╌╍]$/.test(texts[n]);
   for (let i = 0, end; i < texts.length; i = end + 1) {
     end = i;
     while (level(end)) end++;
-    if (end > i && texts[i - 1] === " " && texts[end] === " ") out.add(i);
+    if (end === i) continue;
+    const from = /^[◄◀◂←]/.test(texts[i - 1]) ? i - 1 : i, to = /^[►▶▸→]/.test(texts[end]) ? end + 1 : end;
+    if (texts[from - 1] === " " && texts[to] === " ") out.push([from, to]);
   }
   return out;
 }
+// "mTLS ══ ztunnel" in a Persian sentence: the line stands between two parts, so the next one is on its left,
+// also when both are English. The places that need an invisible right-to-left mark for that.
+const lineMarks = texts => new Set(levelLines(texts).map(([from]) => from));
 
 // Persian words inside a left-to-right piece: each run is one box, so its
 // letters stay joined and the text after it keeps its column.
@@ -130,6 +134,37 @@ function mirrored(lines, bars = barRows(lines)) {
   return out;
 }
 
+// A drawing with branches, such as "کاربر ──► nginx ──► سرور" with "└──► Redis" under it. Its rows belong
+// together by their columns, so nothing in it may move. lines: the text of every row -> for every row,
+// whether it is in a drawing.
+const BRANCH = /[└├╰┌╭┬┴┼┗┣┏╚╠╔][─━═┄┅┈┉╌╍]*[►▶▸→>]|[◄◀◂←<][─━═┄┅┈┉╌╍]*[┘┤╯┐╮┬┴┼┛┫┓╝╣╗]|^(?=.*[▼▲↓↑])[\s│┃║|▼▲↓↑]+$/;
+function drawings(lines) {
+  const out = lines.map(() => false), columns = new Map();
+  // A line from top to bottom is the border of two panes: their texts have nothing to do with each other.
+  for (const l of lines) for (const m of l.matchAll(/[│├┤┼]/g)) columns.set(m.index, (columns.get(m.index) || 0) + 1);
+  if (lines.length > 3 && [...columns.values()].some(n => n >= lines.length - 1)) return out;
+  for (let y = 0; y < lines.length; y++) {
+    const from = y;
+    while (y < lines.length && lines[y].trim()) y++;
+    if (lines.slice(from, y).some(l => BRANCH.test(l))) out.fill(true, from, y);
+  }
+  return out;
+}
+// Each text between lines, arrows and gaps has its own direction, and stays in its columns.
+function drawingRow(cells) {
+  const out = [], sign = i => /^[\u2500-\u259f|►▶▸◄◀◂→←▼▲↓↑]/.test(cells[i].c), blank = i => cells[i].c === " ";
+  for (let i = 0, at = 0; i < cells.length;) {
+    if (sign(i) || blank(i)) { i++; if (i === cells.length) out.push({ from: at, to: i, rtl: false }); continue; }
+    const from = i;
+    while (i < cells.length && !sign(i) && !(blank(i) && (i + 1 === cells.length || blank(i + 1) || sign(i + 1)))) i++;
+    if (from > at) out.push({ from: at, to: from, rtl: false });
+    if (isRtl(cells.slice(from, i).map(x => x.c).join(""))) out.push({ from, to: i, rtl: true, line: true });
+    else out.push(...leftToRight(cells, from, i));
+    at = i;
+  }
+  return out;
+}
+
 // → means "then". Between Persian words the next one is on the left, so there it must point to the left.
 // Between two English words, which stay from left to right, it is right as it is.
 function turnedArrows(texts) {
@@ -141,6 +176,8 @@ function turnedArrows(texts) {
     while (b < texts.length && !digit(texts[b]) && !/\p{L}/u.test(texts[b])) b++;
     if (!(a >= 0 && latin(texts[a]) && b < texts.length && (digit(texts[b]) || latin(texts[b])))) out.add(i);
   });
+  // The next part after ──► is always on its left (see lineMarks).
+  for (const [from, to] of levelLines(texts)) for (const i of [from, to - 1]) if (!/^[─━═┄┅┈┉╌╍]$/.test(texts[i])) out.add(i);
   return out;
 }
 
@@ -149,8 +186,10 @@ function turnedArrows(texts) {
 // blink: the row began with a dot a moment ago, which is only off for now. Its text must not move.
 // bars: "|" is a border in this row.
 // pill: the first cell of a button that lies over the text, and the one after it.
-function splitRow(cells, blink = false, mirror = false, bars = false, pill = null) {
+// drawing: the row is a part of a drawing.
+function splitRow(cells, blink = false, mirror = false, bars = false, pill = null, drawing = false) {
   if (pill) return pillRow(cells, blink, bars, ...pill);
+  if (drawing) return drawingRow(cells);
   if (mirror) return mirrorRow(cells, blink);
   const out = [];
   const push = (from, to, rtl) => { if (to > from) rtl ? out.push({ from, to, rtl, line: true }) : out.push(...leftToRight(cells, from, to)); };
@@ -226,4 +265,4 @@ function pillRow(cells, blink, bars, from, to) {
   if (at < cells.length) out.push({ from: at, to: cells.length, rtl: false });
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows };
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows, drawings };
