@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows, drawings, latinWords } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows, drawings, latinWords, lineKinds, textCells } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { readStrikes, writeStrikes } = require(S + "notes.js");
 const { Track } = require(S + "track.js");
@@ -62,6 +62,17 @@ test("a line with an arrow points to the next part in a sentence", () => {
   const s = [..."سرویس ──► nginx ──► API ◄── مشکل"], at = c => s.flatMap((x, i) => x === c ? [i] : []);
   assert.deepEqual([...turnedArrows(s)].sort((a, b) => a - b), [...at("►"), ...at("◄")]);
   assert.equal(lineMarks(s).size, 3);
+});
+test("tables and drawings in the notes", () => {
+  const box = ["┌────┬────┐", "│ نام │ x  │", "└────┴────┘"];
+  assert.deepEqual(lineKinds(["متن", "", ...box, "متن"]), ["", "", "table", "table", "table", ""]);
+  assert.deepEqual(lineKinds(["کاربر ──► nginx", "       └──► redis", "", "کاربر ──► سرور"]), ["drawing", "drawing", "", ""]);
+  assert.deepEqual(lineKinds(["| نام | سن |", "|-----|----|", "| علی | ۲۰ |"]), ["table", "table", "table"]);
+  assert.deepEqual(lineKinds([" نام  | سن", "------+----", " رضا  | ۲۰"]), ["table", "table", "table"]);
+  assert.deepEqual(lineKinds(["با curl | sh نصب کن", "با cat x | sh ببین", "- یک", "- دو"]), ["", "", "", ""]);
+  assert.deepEqual(lineKinds(["```", "نام   سن", "", "x", "```", "متن", "```", "باز"]), ["", "drawing", "", "drawing", "", "", "", ""]);
+  const c = textCells("می\u200cشد\tx👍y");
+  assert.equal(c.map(x => x.w).join(""), "111141" + "21"); assert.deepEqual(c.slice(4).map(x => x.at), [5, 6, 7, 9]);
 });
 test("English words in a checked text", () => {
   const s = [..."فایل main.py و (v2) ،nginx ."], got = latinWords(s);

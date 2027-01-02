@@ -47,13 +47,34 @@ class NoteEditor {
     document.addEventListener("selectionchange", paint);
     el.parentNode.addEventListener("scroll", paint, { passive: true });
     new ResizeObserver(paint).observe(el);
-    document.fonts?.addEventListener?.("loadingdone", paint);
+    document.fonts?.addEventListener?.("loadingdone", () => { for (const c of el.querySelectorAll(".cell")) c.classList.add("new"); paint(); });
     // Pressing on selected text starts a new selection. The browser would start to drag the text away.
     el.addEventListener("mousedown", e => { if (e.button === 0 && e.detail === 1 && !e.shiftKey) getSelection().removeAllRanges(); });
     this.render();
   }
   repaint() { this.frame ||= requestAnimationFrame(() => { this.frame = 0; this.paint(); }); }
+  // Persian letters are not monospaced: a text that is too wide for its columns first
+  // uses the blank ones on its left, then it is made a little smaller.
+  fit() {
+    if (!this.el.clientWidth) return;
+    const todo = [...this.el.querySelectorAll(".cell.new")].map(box => {
+      const r = document.createRange(), text = box.textContent.trimEnd().length, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let node, left = text;
+      while ((node = walk.nextNode()) && left > node.length) left -= node.length;
+      r.setStart(box, 0); r.setEnd(node || box, node ? left : 0);
+      const all = [...r.getClientRects()], size = parseFloat(box.style.fontSize) || 1;
+      return [box, (Math.max(...all.map(q => q.right)) - Math.min(...all.map(q => q.left))) / size, box.getBoundingClientRect()];
+    });
+    for (const [box, wide, { width }] of todo) {
+      // In em of its own size, so the box keeps its columns.
+      const room = width + box.dataset.free * parseFloat(getComputedStyle(box.parentNode).fontSize);
+      const size = wide > room + .5 ? Math.floor(room / wide * 1000) / 1000 : 1;
+      box.style.fontSize = size < 1 ? size + "em" : ""; box.style.width = box.dataset.em / size + "em";
+      box.classList.remove("new");
+    }
+  }
   paint() {
+    this.fit();
     const bars = [], s = getSelection(), page = this.el.parentNode, r = s.rangeCount && !s.isCollapsed && s.getRangeAt(0);
     const { a, b } = r && this.el.clientHeight && this.el.contains(r.commonAncestorContainer) && this.selection() || {};
     if (a && b) {
@@ -100,14 +121,14 @@ class NoteEditor {
     this.render();
     if (s) this.caret(s.b);
   }
-  render() { this.el.replaceChildren(...this.lines.map(() => document.createElement("div"))); this.lines.forEach((_, n) => this.draw(n)); this.mark(); }
+  render() { this.kinds = lineKinds(this.lines); this.el.replaceChildren(...this.lines.map(() => document.createElement("div"))); this.lines.forEach((_, n) => this.draw(n)); this.mark(); }
   mark() { this.el.classList.toggle("empty", this.lines.length === 1 && !this.lines[0]); }
   draw(n) {
     const div = this.el.children[n], text = this.lines[n], rtl = this.rtl();
     // An empty line goes on in the direction of the one before it.
     div.dir = !rtl ? "ltr" : text.trim() ? (isRtl(text) && !SHELL.test(text) ? "rtl" : "ltr") : this.el.children[n - 1]?.dir || "ltr";
-    const parts = [];
-    let at = 0;
+    const kind = this.kinds[n];
+    div.className = kind ? "line" : "";
     const piece = (from, to) => [...this.struck[n].slice(from, to).matchAll(/0+|1+/g)].map(m => {
       const part = text.slice(from + m.index, from + m.index + m[0].length);
       if (m[0][0] === "0") return part;
@@ -115,13 +136,48 @@ class NoteEditor {
       s.textContent = part;
       return s;
     });
-    if (div.dir === "rtl") for (const { from, to } of ltrRuns(text.split(""))) {
-      if (from > at) parts.push(...piece(at, from));
-      const run = document.createElement("span");
-      run.dir = "ltr"; run.append(...piece(from, to)); parts.push(run); at = to;
+    const sentence = (start, end) => {
+      const parts = [];
+      let at = start;
+      for (const { from, to } of ltrRuns(text.slice(start, end).split(""))) {
+        if (start + from > at) parts.push(...piece(at, start + from));
+        const run = document.createElement("span");
+        run.dir = "ltr"; run.append(...piece(start + from, start + to)); parts.push(run); at = start + to;
+      }
+      return at < end ? [...parts, ...piece(at, end)] : parts;
+    };
+    if (kind) { div.dir = "ltr"; div.replaceChildren(...this.columns(text, kind, piece, sentence)); this.repaint(); return; }
+    div.replaceChildren(...(text ? div.dir === "rtl" ? sentence(0, text.length) : piece(0, text.length) : [document.createElement("br")]));
+  }
+  // A line of a table or a drawing, as the terminal shows it: every part stays in its own columns.
+  columns(text, kind, piece, sentence) {
+    const cells = textCells(text), out = [], at = n => cells[n]?.at ?? text.length, em = cell.w / fontSize;
+    const box = (from, to, nodes, name) => {
+      const b = document.createElement("span"), width = cells.slice(from, to).reduce((n, x) => n + x.w, 0) * em;
+      b.className = name; b.dataset.em = width; b.style.width = width + "em"; b.append(...nodes); out.push(b);
+      return b;
+    };
+    for (const { from, to, rtl } of this.rtl() ? splitRow(cells, false, false, !/[│┃║]/.test(text), null, kind === "drawing") : leftToRight(cells, 0, cells.length)) {
+      if (rtl) {
+        const b = box(from, to, sentence(at(from), at(to)), "cell new");
+        let free = from;
+        while (free > 0 && from - free < 2 && cells[free - 1].c === " ") free--;
+        b.dir = "rtl"; b.dataset.free = Math.max(0, from - free - .3) * em;
+        continue;
+      }
+      for (let i = from, start; i < to;) {
+        start = i;
+        const odd = n => cells[n].w !== 1 && text[at(n)] !== "\t" || unusual(cells[n].c);
+        if (odd(i)) {
+          const b = box(i, ++i, piece(at(start), at(i)), "sign-box");
+          if (boxScale !== 1 && /[\u2500-\u259f]/.test(cells[start].c)) { b.style.width = em / boxScale + "em"; b.style.marginRight = em - em / boxScale + "em"; b.style.transform = `scaleX(${boxScale})`; }
+          continue;
+        }
+        while (i < to && !odd(i)) i++;
+        out.push(...piece(at(start), at(i)));
+      }
     }
-    if (at < text.length) parts.push(...piece(at, text.length));
-    div.replaceChildren(...(text ? parts : [document.createElement("br")]));
+    return out;
   }
   // Places are { line, col }.
   place(node, offset) {
@@ -152,7 +208,13 @@ class NoteEditor {
   caret({ line, col }) {
     line = Math.min(line, this.lines.length - 1); col = Math.min(col, this.lines[line].length);
     getSelection().collapse(...this.point({ line, col }));
-    this.el.children[line].scrollIntoView({ block: "nearest" });
+    if (!this.kinds[line]) return this.el.children[line].scrollIntoView({ block: "nearest" });
+    // A table can be wider than the page: sideways only as far as the cursor needs it.
+    const page = this.el.parentNode, view = page.getBoundingClientRect(), row = this.el.children[line].getBoundingClientRect(), r = document.createRange();
+    const [node, at] = this.point({ line, col: Math.max(1, col) });
+    r.setStart(node, Math.max(0, at - 1)); r.setEnd(node, at);
+    const q = r.getBoundingClientRect(), by = (low, high, from, to) => low < from ? low - from : high > to ? high - to : 0;
+    page.scrollBy(by(q.left - 40, q.right + 40, view.left, view.right), by(row.top, row.bottom, view.top, view.bottom));
   }
   slice(a, b, of = this.lines) {
     if (a.line === b.line) return of[a.line].slice(a.col, b.col);
@@ -173,6 +235,10 @@ class NoteEditor {
     old.slice(fresh.length).forEach(d => d.remove());
     if (fresh.length > old.length) old.at(-1).after(...divs.slice(old.length));
     this.lines.splice(a.line, b.line - a.line + 1, ...fresh);
+    const was = this.kinds;
+    was.splice(a.line, b.line - a.line + 1, ...fresh.map(() => null));
+    this.kinds = lineKinds(this.lines);
+    this.kinds.forEach((kind, n) => { if (was[n] !== null && was[n] !== kind) this.draw(n); });       // a table that became whole
     let n = a.line;
     for (; n < a.line + fresh.length; n++) this.draw(n);
     for (; n < this.lines.length && !this.lines[n].trim(); n++) this.draw(n);

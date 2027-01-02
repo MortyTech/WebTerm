@@ -147,13 +147,13 @@ function mirrored(lines, bars = barRows(lines)) {
 
 // A drawing with branches, such as "کاربر ──► nginx ──► سرور" with "└──► Redis" under it. Its rows belong
 // together by their columns, so nothing in it may move. lines: the text of every row -> for every row,
-// whether it is in a drawing.
+// whether it is in a drawing. panes: the lines are a screen, which can have borders of panes.
 const BRANCH = /[└├╰┌╭┬┴┼┗┣┏╚╠╔][─━═┄┅┈┉╌╍]*[►▶▸→>]|[◄◀◂←<][─━═┄┅┈┉╌╍]*[┘┤╯┐╮┬┴┼┛┫┓╝╣╗]|^(?=.*[▼▲↓↑])[\s│┃║|▼▲↓↑]+$/;
-function drawings(lines) {
+function drawings(lines, panes = true) {
   const out = lines.map(() => false), columns = new Map();
   // A line from top to bottom is the border of two panes: their texts have nothing to do with each other.
   for (const l of lines) for (const m of l.matchAll(/[│├┤┼]/g)) columns.set(m.index, (columns.get(m.index) || 0) + 1);
-  if (lines.length > 3 && [...columns.values()].some(n => n >= lines.length - 1)) return out;
+  if (panes && lines.length > 3 && [...columns.values()].some(n => n >= lines.length - 1)) return out;
   for (let y = 0; y < lines.length; y++) {
     const from = y;
     while (y < lines.length && lines[y].trim()) y++;
@@ -276,4 +276,40 @@ function pillRow(cells, blink, bars, from, to) {
   if (at < cells.length) out.push({ from: at, to: cells.length, rtl: false });
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows, drawings, latinWords };
+// The notes: which lines must keep their columns. "table": its cells are between borders. "drawing": also a line between
+// two ```. Every other line, "", is a sentence.
+function lineKinds(lines) {
+  const out = lines.map(() => ""), drawn = drawings(lines, false), fence = l => /^\s*```/.test(l);
+  const signs = l => [...l.replace(/[\p{M}\u200b-\u200f]/gu, "")].flatMap((c, x) => c === "|" || c === "+" ? [x] : []).join();
+  const pipes = lines.map(l => l.includes("|") || /^\s*\+[-=+]+\+\s*$/.test(l) ? signs(l) : /^[-+\s]+$/.test(l) ? signs(l) : "");
+  lines.forEach((l, y) => {
+    // "|" in the same columns as in a line next to it: two of them, or one over a line like ----+----.
+    const same = [y - 1, y + 1].some(n => pipes[y] && pipes[y] === pipes[n] && (pipes[y].includes(",") || /^[-+|\s]+$/.test(lines[n]) || /^[-+|\s]+$/.test(l)));
+    const next = [y - 1, y + 1].some(n => pipes[y] && pipes[y] === pipes[n] && [n - 1, n + 1].some(m => m !== y && pipes[m] === pipes[y]));
+    if (/[│┃║┌┐└┘├┤┬┴┼╭╮╰╯╔╗╚╝╠╣╦╩╬┏┓┗┛┣┫┳┻╋]/.test(l)) out[y] = "table";
+    else if (same || next) out[y] = "table";
+    if (drawn[y]) out[y] = "drawing";
+  });
+  for (let y = 0, open = -1; y < lines.length; y++) {
+    if (!fence(lines[y])) continue;
+    if (open < 0) { open = y; continue; }
+    for (let n = open + 1; n < y; n++) out[n] = lines[n].trim() ? out[n] || "drawing" : "";
+    open = -1;
+  }
+  return out;
+}
+// The letters of a text in columns, like on a terminal, each with its place in the text.
+function textCells(text) {
+  const out = [];
+  let at = 0, x = 0;
+  for (const c of text) {
+    if (out.length && /[\p{M}\u200b-\u200f\ufe0f]/u.test(c)) out.at(-1).c += c;
+    else {
+      const w = c === "\t" ? 4 - x % 4 : /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/u.test(c) ? 2 : 1;
+      out.push({ c: c === "\t" ? " " : c, w, at }); x += w;
+    }
+    at += c.length;
+  }
+  return out;
+}
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows, drawings, latinWords, lineKinds, textCells };

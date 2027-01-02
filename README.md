@@ -102,7 +102,7 @@ The magnifier finds text in everything the session still has, not only what is o
 
 ## Notes next to your work
 
-The notebook button opens one simple page for your own notes. It saves while you write, in a plain text file (`~/.webterm/notes.txt`) on the machine where WebTerm runs, so the same notes are there on your laptop and your phone. Select something and press the struck S (or `Ctrl`/`⌘`+`Shift`+`X`) to strike it out; without a selection it takes the line. In the file that is `~~text~~`, as in Markdown. The page uses the font, size and theme of the terminal, with the same right-to-left text.
+The notebook button opens one simple page for your own notes. It saves while you write, in a plain text file (`~/.webterm/notes.txt`) on the machine where WebTerm runs, so the same notes are there on your laptop and your phone. Select something and press the struck S (or `Ctrl`/`⌘`+`Shift`+`X`) to strike it out; without a selection it takes the line. In the file that is `~~text~~`, as in Markdown. The page uses the font, size and theme of the terminal, with the same right-to-left text. Tables and drawings copied from Claude Code keep their shape; put anything else that must keep its columns between two lines with ` ``` `.
 
 Press the pin in it to keep the notes on top, in a small window over every session. Drag its bar to move it and its sides to resize it; click the bar to give it a color, like a sticky note. It has its own text size and opacity.
 

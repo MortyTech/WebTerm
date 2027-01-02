@@ -156,6 +156,10 @@ html,body{overscroll-behavior:none}
 .grip[data-side*=n]{top:-5px}.grip[data-side*=s]{bottom:-5px}.grip[data-side*=e]{right:-5px}.grip[data-side*=w]{left:-5px}
 #note-text{min-height:100%;padding:12px 16px 40px;outline:none;white-space:pre-wrap;tab-size:4;overflow-wrap:anywhere;caret-color:var(--fg);touch-action:auto}
 #note-text div{text-align:start}
+/* Tables and drawings: they do not wrap, the page scrolls sideways. */
+#note-text .line{white-space:pre;overflow-wrap:normal;width:max-content;min-width:100%}
+#note-text :is(.cell,.sign-box){display:inline-block;vertical-align:top;transform-origin:left;unicode-bidi:isolate;white-space:pre;line-height:inherit}
+#note-text .cell{text-align:right}
 #note-text s{text-decoration-thickness:1.5px}
 #note-text.empty::before{content:"Write your notes here…";position:absolute;color:var(--dim);pointer-events:none}
 #note-status{position:fixed;right:14px;bottom:8px;margin:0;color:var(--dim);font-size:12px;pointer-events:none}

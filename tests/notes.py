@@ -85,6 +85,24 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
     g.click("#note-float"); g.wait_for_timeout(200)
     if len(sys.argv)>2: g.screenshot(path=f"{sys.argv[2]}/strike-page-{eng}.png")
     K("Escape"); g.wait_for_timeout(200)
+    # A table copied from Claude Code keeps its shape, also while somebody writes in it.
+    g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); cells=[("به Langfuse بیاید","به Langfuse نیاید"),("فراخوانی مدل‌ها (GENERATION)، روزی حدود ۵ هزار","outbox.relay.tick، یک کار تکراری پس‌زمینه در poc (روزی ۸۵۸ هزار)"),("spanهایی که خودتان فرستاده‌اید","health check (/actuator/health)"),("","connect و SELECT دیتابیس")]
+    pad=lambda t,n:t+" "*(n-len(t.replace("\u200c",""))); rule=lambda a,b,c:"  "+a+"─"*66+b+"─"*50+c
+    rows=[f"  │ {pad(y,64)} │ {pad(x,48)} │" for x,y in cells]; table="چه چیزی بیاید\n\n"+rule("┌","┬","┐")+"\n"+("\n"+rule("├","┼","┤")+"\n").join(rows)+"\n"+rule("└","┴","┘")+"\n\nچیزی که نمی‌رود گم نمی‌شود\n```\nنام   سن\nعلی   ۲۰\n```"
+    g.evaluate("t => notes.editor.replace(t)",table); g.wait_for_timeout(400)
+    lines="""() => { const r = document.createRange(), left = active.grid.getBoundingClientRect().left; return notes.editor.lines.flatMap((t, n) => !/[│┌├└]/.test(t) ? [] : [[...t.matchAll(/[│┌┬┐├┼┤└┴┘]/g)].map(m => {
+      r.setStart(...notes.editor.point({ line: n, col: m.index + 1 })); const [a, b] = [r.startContainer, r.startOffset]; r.setStart(a, b - 1); r.setEnd(a, b); const q = r.getBoundingClientRect(); return Math.round((q.left + q.right) / 2 * 10) / 10; })]); }"""
+    got=g.evaluate(lines); ok("the lines of a table meet",len(got)==9 and all(len(r)==3 and abs(r[k]-got[0][k])<.8 for r in got for k in range(3)),got)
+    if len(sys.argv)>2: g.screenshot(path=f"{sys.argv[2]}/table-{eng}.png")
+    ok("the text stays the same",T()==table==dom(),[T(),dom()])
+    ok("letters stay in their cell",g.evaluate("""() => [...document.querySelectorAll('#note-text .cell')].every(c => { const q = c.getBoundingClientRect(), r = document.createRange(), w = document.createTreeWalker(c, 4); let low = 1e9;
+      for (let n; n = w.nextNode();) for (let i = 0; i < n.length; i++) if (n.data[i].trim()) { r.setStart(n, i); r.setEnd(n, i + 1); low = Math.min(low, r.getBoundingClientRect().left); } return low >= q.left - 2 * cell.w; })"""))
+    ok("``` keeps columns",g.evaluate("[...notes.editor.el.children].slice(-4).map(d => [d.className, d.dir].join())")==["line,ltr","line,ltr",",rtl",",rtl"] or g.evaluate("[...notes.editor.el.children].slice(-3, -1).every(d => d.className === 'line')"))
+    at=table.split("\n")[5].index("یک کار"); spot=g.evaluate("([l,c]) => { const r = document.createRange(), [n, o] = notes.editor.point({ line: l, col: c + 1 }); r.setStart(n, o - 1); r.setEnd(n, o); const q = r.getBoundingClientRect(); return [q.left + 2, (q.top + q.bottom) / 2]; }",[5,at])
+    g.mouse.click(*spot); g.keyboard.type("Q"); ok("a click and typing in a cell",T().split("\n")[5][at+1]=="Q" and T()==dom(),T().split("\n")[5]); K(main+"+z")
+    g.evaluate("notes.editor.caret({ line: 2, col: 0 })"); K("Backspace"); K("Enter"); g.wait_for_timeout(200); ok("joined and split again",T()==table==dom() and g.evaluate(lines)==got,[T()==table,T()==dom(),g.evaluate(lines),got])
+    K(main+"+a"); g.wait_for_timeout(200); ok("the highlight covers the table",g.evaluate("(() => { const h = parseFloat(getComputedStyle(notes.editor.el).lineHeight); return new Set([...document.querySelectorAll('#notes .bar')].map(b => Math.round(b.getBoundingClientRect().top / h))).size; })()")>=14)
+    g.click("#bigger"); g.wait_for_timeout(300); got=g.evaluate(lines); ok("also in another size",all(abs(r[k]-got[0][k])<.8 for r in got for k in range(3)),got); g.click("#smaller"); K("Escape"); g.wait_for_timeout(200)
     if eng == "chromium":        # an input method, like the keyboard of a phone
         g.click("#note"); g.wait_for_timeout(200); K(main+"+a"); g.keyboard.type("one"); K("Enter")
         cdp = ctx.new_cdp_session(g)

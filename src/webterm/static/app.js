@@ -1526,7 +1526,7 @@ function drawFonts() {
     b.onclick = async () => {
       font = f; store.set("font", f.id); drawFonts();
       await loadFont().catch(() => {});       // widths are measured, so the font must be there first
-      if (font === f) { drawFonts(); refit(); }
+      if (font === f) { drawFonts(); refit(); notes.editor.render(); }
     };
     return b;
   }));
@@ -1651,6 +1651,7 @@ document.addEventListener("drop", e => {
 });
 $("smaller").onclick = () => resizeText(-1);
 $("bigger").onclick = () => resizeText(1);
+for (const id of ["smaller", "bigger"]) $(id).onmousedown = e => e.preventDefault();      // the typing goes on where it was
 $("direction").onclick = () => {
   autoRtl = !autoRtl; store.set("auto", autoRtl);
   $("direction").setAttribute("aria-checked", autoRtl);
