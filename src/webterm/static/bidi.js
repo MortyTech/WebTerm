@@ -51,6 +51,17 @@ function ltrRuns(texts) {
   }
   return runs;
 }
+// The letters of words with English letters or digits and nothing Persian, such as main.py and (v2).
+function latinWords(texts) {
+  const out = new Set();
+  for (let i = 0, end; i < texts.length; i = end + 1) {
+    end = i;
+    while (end < texts.length && texts[end] !== " ") end++;
+    const word = texts.slice(i, end).join("");
+    if (/[A-Za-z0-9]/.test(word) && !RTL.test(word)) for (let n = i; n < end; n++) out.add(n);
+  }
+  return out;
+}
 // The places that need an invisible left-to-right mark for that.
 const ltrMarks = texts => new Set(ltrRuns(texts).flatMap(r => [...(r.start ? [r.from] : []), ...(r.end ? [r.to] : [])]));
 
@@ -265,4 +276,4 @@ function pillRow(cells, blink, bars, from, to) {
   if (at < cells.length) out.push({ from: at, to: cells.length, rtl: false });
   return out;
 }
-if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows, drawings };
+if (typeof module !== "undefined") module.exports = { isRtl, splitRow, leftToRight, ltrMarks, lineMarks, ltrRuns, mirrored, turnedArrows, barRows, drawings, latinWords };

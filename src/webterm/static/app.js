@@ -6,6 +6,9 @@ const store = {
 };
 let theme = THEMES[0];
 let fontSize = store.get("size", 14), autoRtl = store.get("auto", true);
+// In Safari a font sees no letters over a space when that is wider or kept as it is (white-space: pre).
+const SAFARI = navigator.vendor.startsWith("Apple");
+let checking = store.get("check", false);      // Persian mistakes get a color in the message box of Claude Code
 let cell = { w: 8, h: 18 };
 let tabs = [], active = null, sessions = [];
 const WHOLE = { x: 0, y: 0, w: 1, h: 1 }, LEAST = { w: 160, h: 100 };      // of the page; and pixels
@@ -313,6 +316,20 @@ class Tab {
     if (copy) { this.marked = "part"; writeClipboard(this.fieldCopy()); }
     this.mouse(events, copy);
   }
+  // Selects all of the box. Gives the text, once Claude Code has copied it.
+  selectField() {
+    const f = this.field(), last = [this.term.cols - 1, f.end];      // past the end: also takes spaces there
+    this.unselect(); this.marked = "all";
+    const text = this.fieldCopy();
+    this.mouse([[0, f.left + 2, f.top], [32, f.left + 3, f.top], [32, ...last], [0, ...last, 1]], true);
+    return text;
+  }
+  // A click after the end of the text.
+  unselectField() {
+    const f = this.field();
+    this.marked = "";
+    if (f) this.mouse([[0, this.term.cols - 1, f.end], [0, this.term.cols - 1, f.end, 1]]);
+  }
   // Select all, copy and cut, as in any text field.
   fieldKey(e) {
     const all = e.code === "KeyA";
@@ -322,9 +339,7 @@ class Tab {
       if (!this.field()) return false;
       if (e.type !== "keydown" || e.repeat || this.marked === "all" && this.fieldText()) return true;
       if (!cells.length || cells.at(-1)[2].isDim()) return true;      // only the grey example
-      const f = this.field(), last = [this.term.cols - 1, f.end];      // past the end: also takes spaces there
-      this.unselect(); this.marked = "all"; this.fieldCopy();
-      this.mouse([[0, f.left + 2, f.top], [32, f.left + 3, f.top], [32, ...last], [0, ...last, 1]], true);
+      this.selectField();
       return true;
     }
     if (e.type !== "keydown" || e.repeat) return true;
@@ -558,7 +573,7 @@ class Tab {
     this.readLinks();
     const pills = autoRtl ? this.texts.map((t, y) => this.pill(t, y)) : [], bars = autoRtl ? barRows(this.texts) : [];
     const mirror = autoRtl ? mirrored(this.texts.map((t, y) => pills[y] ? t.slice(0, pills[y][0]) + " ".repeat(pills[y][1] - pills[y][0]) + t.slice(pills[y][1]) : t), bars) : [];
-    const drawing = autoRtl ? drawings(this.texts) : [];
+    const drawing = autoRtl ? drawings(this.texts) : [], box = autoRtl && checking && this.field();
     for (let y = 0; y < rows; y++) {
       const line = buf.getLine(buf.viewportY + y), cells = [];
       let key = "";
@@ -582,13 +597,15 @@ class Tab {
       if (mirror[y]) key += "<";
       if (bars[y]) key += "|";
       if (drawing[y]) key += "+";
+      const check = !!box && y >= box.top && y <= box.end;
+      if (check) key += "?";
       if (key === this.keys[y]) continue;
       this.keys[y] = key;
       // The dot of a running step blinks.
       const rest = cells.slice(1).map(x => x.c).join(""), dot = /^[●⏺]$/.test(cells[0]?.c);
       const blink = !dot && cells[0]?.c === " " && this.rows[y].dotted === rest;
       this.rows[y].dotted = dot || blink ? rest : null;
-      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y], bars[y], pills[y], drawing[y]);
+      this.drawRow(this.rows[y], cells, y === curY ? curX : -1, fresh, blink, mirror[y], bars[y], pills[y], drawing[y], check);
     }
     // Persian letters are not monospaced, so a piece is a little narrower or wider than its columns.
     // Spaces always keep one width and finished words never move. A piece that is too wide first
@@ -618,13 +635,15 @@ class Tab {
     while (own && back(to) === own) to++;
     return to - from >= 10 && to - from < this.term.cols && !RTL.test(text.slice(from, to)) ? [from, to] : null;
   }
-  drawRow(row, cells, curX, fresh, blink, mirror, bars, pill, drawing) {
+  drawRow(row, cells, curX, fresh, blink, mirror, bars, pill, drawing, check) {
     row.textContent = ""; row.map = []; row.lines = [];
     const pieces = autoRtl ? splitRow(cells, blink, mirror, bars, pill && pill.map(x => { const n = cells.findIndex(c => c.x >= x); return n < 0 ? cells.length : n; }), drawing) : leftToRight(cells, 0, cells.length);
     for (const p of pieces) {
       if (!p.rtl) { this.spans(row, cells, p.from, p.to, row, true); continue; }
       const box = document.createElement("b"), inner = document.createElement("i");
-      box.className = "rtl";
+      box.className = check ? "rtl check" : "rtl";
+      if (check && SAFARI) box.style.whiteSpace = "nowrap";
+      else if (check) box.style.wordSpacing = cell.w - fontSize * CHECK_SPACE + "px";
       // Only drawn in another place: the text on the page stays in its order, for copying on a phone.
       if (p.shift) { box.style.position = "relative"; box.style.left = p.shift * cell.w + "px"; }
       box.style.width = cells.slice(p.from, p.to).reduce((n, x) => n + x.w, 0) * cell.w + "px";
@@ -636,16 +655,20 @@ class Tab {
       let free = p.from;       // blank columns before the piece, keeping a small gap
       while (p.shift === undefined && free > 0 && p.from - free < 2 && cells[free - 1].c === " " && cells[free - 1].plain) free--;
       box.blank = Math.max(0, p.from - free - 0.3);
-      box.words = this.spans(inner, cells, p.from, end, row, false);
+      box.words = this.spans(inner, cells, p.from, end, row, false, check);
       // The box paints this color in the exact height of the row; larger letters would not.
       if (last.bg) for (const w of box.words) if (w.bg === last.bg) w.node.style.background = "none";
       box.append(inner); row.append(box); fresh.push(box);
     }
   }
   // Off the grid, a span ends after each space, so that every space can have its own width.
-  spans(parent, cells, from, to, row, grid) {
+  // check: the font looks at the letters before and after, so a span goes on over the spaces. Words in English keep their font.
+  spans(parent, cells, from, to, row, grid, check) {
     const texts = cells.slice(from, to).map(x => x.c), words = [], marks = grid ? new Set() : ltrMarks(texts), lines = grid ? marks : lineMarks(texts);
     if (!grid) for (const i of turnedArrows(texts)) cells[from + i].css += "display:inline-block;transform:scaleX(-1);";
+    const latin = check ? latinWords(texts) : new Set();
+    // There, blanks that would be lost are on their own.
+    if (check && SAFARI) texts.forEach((c, n) => { if (c === " " && [texts[n - 1], texts[n + 1]].some(x => x === undefined || x === " ")) latin.add(n); });
     for (let i = from; i < to;) {
       const start = i, css = cells[i].css;
       // On the grid, wide and unusual characters get their exact cell width.
@@ -657,12 +680,12 @@ class Tab {
         if (lines.has(i - from)) text += "\u200f";
         row.map.push({ x: cells[i].x, w: cells[i].w, node, at: text.length, len: cells[i].c.length }); text += cells[i++].c;
         if (i === to && marks.has(i - from)) text += "\u200e";
-      } while (!odd && i < to && cells[i].css === css && (grid || cells[i - 1].c !== " ") && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
+      } while (!odd && i < to && cells[i].css === css && (grid || (check ? latin.has(i - from) === latin.has(start - from) : cells[i - 1].c !== " ")) && !(grid && (cells[i].w > 1 || unusual(cells[i].c))));
       node.data = text;
       const s = document.createElement("span");
       if (css) s.style.cssText = css;
       if (odd) { s.style.display = "inline-block"; s.style.width = cells[start].w * cell.w + "px"; s.style.height = "var(--h)"; s.style.verticalAlign = "top"; }
-      if (text.includes("\ufe0f")) s.className = "sign";
+      if (text.includes("\ufe0f")) s.className = "sign"; else if (latin.has(start - from)) s.className = "latin";
       // An older tmux gives such an emoji one column only: make it small enough to be whole.
       if (odd && cells[start].w === 1 && text.includes("\ufe0f")) s.style.fontSize = ".5em";
       if (odd && boxScale !== 1 && /[\u2500-\u259f]/.test(text)) {
@@ -1462,7 +1485,7 @@ async function start() {
   await refresh();
   $("login").hidden = true; $("app").hidden = false;
   api("/api/voice").then(({ on }) => { voiceOn = on; }).catch(() => {});
-  await Promise.all([document.fonts.load("14px Vazirmatn", "سلام"), loadFont()]).catch(() => {});
+  await Promise.all([document.fonts.load("14px Vazirmatn", "سلام"), loadFont(), loadCheck()]).catch(() => {});
   measure(); fitNotes();
   if (tabs.length) return refit();
   const saved = store.get("tabs", {});
@@ -1509,6 +1532,16 @@ function drawFonts() {
   }));
 }
 drawFonts();
+// The font Dorost marks mistakes in Persian. Its 1.2 MB are loaded only when this is on.
+const loadCheck = () => checking ? document.fonts.load("14px DorostGrid", "سلام") : null;
+$("check").onclick = async () => {
+  checking = !checking; store.set("check", checking);
+  $("check").setAttribute("aria-checked", checking);
+  const redraw = () => { for (const t of onPage()) { t.keys = []; t.draw(); } };
+  redraw();
+  if (checking) { await loadCheck().catch(() => toast("The font could not be loaded")); redraw(); }
+};
+$("check").setAttribute("aria-checked", checking);
 // Keys that a phone keyboard does not have.
 let ctrlOn = false;
 function setCtrl(on) { ctrlOn = on; $("keys").querySelector("[data-ctrl]")?.setAttribute("aria-pressed", on); }
@@ -1561,6 +1594,7 @@ $("mic").addEventListener("pointerup", () => showTools(false));
 document.querySelectorAll("[data-voice]").forEach(voiceButton);
 keyForm();
 emojiMenu(); drawEmojiFonts();
+$("correct").onclick = correctBox;
 const showTools = on => { $("tools").classList.toggle("open", on); $("more").setAttribute("aria-expanded", on); };
 $("more").onclick = () => showTools(!$("tools").classList.contains("open"));
 document.addEventListener("pointerdown", e => { if (!e.target.closest("#tools,#more,#looks,#layouts,#emojis")) showTools(false); });

@@ -152,7 +152,7 @@ function keyForm() {
     try {
       await api("/api/voice/key", { key: $("voice-secret").value });
       voiceOn = true; $("voice-secret").value = ""; $("voice-key").close();
-      toast("Voice typing is ready. Press the microphone and speak.");
+      toast("Ready. Press the microphone and speak, or the button next to it to correct a message.");
     } catch (err) { $("voice-error").textContent = err.message; }
     $("voice-save").disabled = false;
   };

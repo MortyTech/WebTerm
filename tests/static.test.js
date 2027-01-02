@@ -1,7 +1,7 @@
 // node --test tests/
 const test = require("node:test"), assert = require("node:assert");
 const S = "../src/webterm/static/";
-const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows, drawings } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
+const { splitRow, isRtl, ltrMarks, lineMarks, mirrored, turnedArrows, barRows, drawings, latinWords } = require(S + "bidi.js"), { findLinks } = require(S + "links.js");
 const { THEMES, contrast, readable, pageColors } = require(S + "themes.js");
 const { readStrikes, writeStrikes } = require(S + "notes.js");
 const { Track } = require(S + "track.js");
@@ -62,6 +62,10 @@ test("a line with an arrow points to the next part in a sentence", () => {
   const s = [..."سرویس ──► nginx ──► API ◄── مشکل"], at = c => s.flatMap((x, i) => x === c ? [i] : []);
   assert.deepEqual([...turnedArrows(s)].sort((a, b) => a - b), [...at("►"), ...at("◄")]);
   assert.equal(lineMarks(s).size, 3);
+});
+test("English words in a checked text", () => {
+  const s = [..."فایل main.py و (v2) ،nginx ."], got = latinWords(s);
+  assert.equal(s.map((c, i) => got.has(i) ? c : "_").join("").replace(/_+/g, " ").trim(), "main.py (v2)");
 });
 test("a pipe in a sentence is not a border", () => {
   const line = "- نصبش با curl | sh است.";

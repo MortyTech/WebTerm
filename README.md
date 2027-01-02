@@ -67,6 +67,7 @@ Your voice goes to Google's Gemini. The free tier has limits, and Google may use
 
 - **See what every session is doing**: each tab shows whether Claude is working, has finished or needs your answer
 - **A message box like any text field**: in Claude Code's box, select with the mouse to copy, delete or type over it. Cmd+A (Ctrl+A) takes all of it
+- **Correct a message before you send it**: one button repairs the spelling, half-spaces and punctuation of what you wrote in Claude Code's box, in Persian and English. Your tone, commands and file names stay, and pressing it again puts your own text back. It uses the same free Gemini key as [voice typing](#speak-instead-of-typing), so the message goes to Google: leave secrets out
 - **Your plan at a glance**: how much of the 5-hour and weekly limits is used, at the top, with the time until it resets
 - **Alerts with sound** when Claude finishes or asks something
 - **Conversations come back after a reboot**, together with their tabs, windows, panes and folders. Claude waits for your next message and does not go on with half-done work by itself; other programs that were running are not started again
@@ -79,6 +80,7 @@ Your voice goes to Google's Gemini. The free tier has limits, and Google may use
 - Persian, Arabic and Hebrew start on the right, English stays on the left, and **mixed lines** read correctly, also inside tables and while you type
 - Switches and paths such as `--output` and `~/reports/` keep their signs on the correct side in a Persian sentence
 - **9 Persian fonts** by Saber Rastikerdar
+- **A check of your Persian** in the message box of Claude Code: wrong spaces, signs and Arabic letters get a color while you write. Off until you turn it on in the palette menu. It only looks at the text, never changes it
 
 <div dir="rtl">
 
@@ -86,6 +88,8 @@ Your voice goes to Google's Gemini. The free tier has limits, and Google may use
 
 - خط‌های فارسی از راست شروع می‌شن و انگلیسی‌ها از چپ؛ جمله‌های قاطی هم درست خونده می‌شن، حتی توی جدول و موقع تایپ
 - سوییچ‌ها و مسیرها، مثل `--output` و `~/reports/`، وسط جملهٔ فارسی به‌هم نمی‌ریزن
+- **اصلاح متن:** قبل از فرستادن پیام به Claude Code، یه دکمه غلط‌های املایی، نیم‌فاصله‌ها و نشانه‌ها رو درست می‌کنه. لحنت، دستورها و اسم فایل‌ها عوض نمی‌شن و اگه دوباره بزنیش متن خودت برمی‌گرده. با همون کلید رایگان Gemini کار می‌کنه و متن به گوگل می‌ره، پس رمز توش نباشه
+- غلط‌یاب فارسی برای کادر پیام Claude Code: فاصله و نیم‌فاصلهٔ جاافتاده، ویرگول و نقطهٔ نابه‌جا و حروف عربی موقع نوشتن رنگی می‌شن. از آیکون پالت روشنش کن (Check Persian in the message box)
 - فونت، تم و راست‌چین بودن رو از آیکون پالت بالای صفحه عوض کن
 
 </div>
@@ -170,7 +174,7 @@ pip install --force-reinstall --no-deps https://github.com/MortyTech/WebTerm/arc
 | `webterm install` | Start now and at every boot or login (systemd, launchd or Termux:Boot) |
 | `webterm uninstall` | Undo that |
 | `webterm password` | Change the password |
-| `webterm voice` | Set the Gemini key for [voice typing](#speak-instead-of-typing); an empty one turns it off |
+| `webterm voice` | Set the Gemini key for [voice typing](#speak-instead-of-typing) and for correcting a message; an empty one turns both off |
 
 `webterm install` takes the same options, for example `webterm install --no-password`. Without a password, everyone who can reach the page can run commands as you: every user of this device, and with `--listen 0.0.0.0` or a proxy also other devices. Open it by its IP or as `localhost` then; other names are refused, except through `--behind-https`, so that no website can reach your terminal.
 
@@ -221,6 +225,8 @@ python tests/browser.py         # needs playwright and Chromium
 python tests/notes.py           # the notes; also: firefox, webkit
 python tests/voice.py           # voice typing, with an imitation of Gemini; also: firefox
 python tests/emoji.py           # the emoji button; also: firefox, webkit
+python tests/check.py           # the check of Persian in the message box; also: firefox, webkit
+python tests/correct.py         # the button that corrects a message, with an imitation of Gemini; also: firefox, webkit
 python tests/mac_keys.py        # the keys that move windows on a Mac
 python tests/reconnect.py       # the line about a lost connection
 python tests/screenshots.py docs   # draws the pictures above again
@@ -228,6 +234,6 @@ python tests/screenshots.py docs   # draws the pictures above again
 
 ## License
 
-MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`. Also includes Noto Color Emoji by Google (OFL) and the emoji list of Unicode (Unicode License).
+MIT. Includes [xterm.js](https://xtermjs.org) (MIT) and Persian fonts by [Saber Rastikerdar](https://github.com/rastikerdar); each font's license is next to it in `src/webterm/static/vendor`. Also includes Noto Color Emoji by Google (OFL), [Dorost](https://github.com/artlesshand/dorost-font) by Farzan Balkani (OFL, its word data CC BY-SA 4.0) and the emoji list of Unicode (Unicode License).
 
 WebTerm is an independent project, not made or endorsed by Anthropic.

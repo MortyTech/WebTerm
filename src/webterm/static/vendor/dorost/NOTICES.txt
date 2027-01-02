@@ -1,0 +1,25 @@
+Dorost 4.002 | درست
+Farzan Balkani · https://artlesshand.com/
+
+The Dorost font files are distributed under the SIL Open Font License 1.1.
+Include the accompanying OFL.txt and Estedad-OFL.txt notices with the fonts.
+
+Based on Estedad Regular 8.5 by Amin Abedi and the Estedad contributors
+https://github.com/aminabedi68/Estedad
+and Vazirmatn by Saber Rastikerdar and the Vazirmatn contributors
+https://github.com/rastikerdar/vazirmatn
+
+Dorost adapts the outlines, dot sizes, spacing, digit widths and shaping
+tables and adds contextual proofreading rules and colored warning glyphs.
+
+The lexical data includes corrections from Persian Wikipedia contributors
+https://fa.wikipedia.org/
+via Phazel's Persian Wikipedia spelling corrections
+https://huggingface.co/datasets/Phazel/persian-wikipedia-spelling-corrections
+The pairs were filtered, deduplicated, adapted and supplemented for Dorost.
+The adapted lexical data is provided under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Design inspiration
+Geist Mono Highlight · https://geist-mono-highlight.vercel.app/
+Slop Sans · https://github.com/context-dot-dev/slopsans

@@ -50,6 +50,8 @@ header button[aria-pressed=true]{color:var(--accent)}
 .r>b.rtl{direction:rtl;text-align:right}
 .r>b>i{font-style:normal;display:inline-block;transform-origin:right}
 .r>b.rtl span{unicode-bidi:normal}
+.check{font-family:DorostGrid,var(--fa,VazirmatnGrid),var(--emoji,SystemEmoji),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:normal}
+.check .latin{font-family:var(--fa,VazirmatnGrid),var(--emoji,SystemEmoji),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace;font-variant-ligatures:none;white-space:pre}
 .cursor{position:absolute;z-index:1;pointer-events:none;width:2px;background:var(--fg)}
 .screen:not(.live) .cursor{opacity:.45}
 /* Under the note, half of the first line would look out. */
@@ -95,15 +97,15 @@ html,body{overscroll-behavior:none}
   #keys button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
   .tab .num{display:none}
 }
-#alerts,#note,#find,#layout,#mic,#look,#logout,#emoji{display:flex;align-items:center;gap:8px}
-#alerts svg,#note svg,#find svg,#layout svg,#mic svg,#look svg,#logout svg,#emoji svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#alerts,#note,#find,#layout,#mic,#look,#logout,#emoji,#correct{display:flex;align-items:center;gap:8px}
+#alerts svg,#note svg,#find svg,#layout svg,#mic svg,#look svg,#logout svg,#emoji svg,#correct svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 #alerts[aria-pressed=true] svg{fill:currentColor}
-#alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span{display:none}
+#alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span,#correct span{display:none}
 @media (max-width:760px){
   #more{display:block}
   #tools{display:none;position:fixed;z-index:5;top:52px;right:8px;flex-direction:column;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px #0005}
   #tools.open{display:flex}
-  #alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span{display:inline}
+  #alerts span,#note span,#find span,#layout span,#mic span,#look span,#logout span,#emoji span,#correct span{display:inline}
   #tools button{text-align:start;padding:10px 14px}
   .tab .name{min-width:84px;max-width:180px}
 }
@@ -190,7 +192,7 @@ header #mic[aria-pressed=true]{color:#ff5d55}
 #keys button[data-voice][aria-pressed=true]{background:#d93a32;color:#fff}
 #mic .time:empty{display:none}
 [data-voice]{touch-action:none!important;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-[data-voice].writing{animation:writing 1s ease-in-out infinite alternate}
+[data-voice].writing,#correct.writing{animation:writing 1s ease-in-out infinite alternate}
 @keyframes writing{to{opacity:.3}}
 #said{position:absolute;z-index:4;pointer-events:none;display:flex;justify-content:center}
 #said p{margin:0;padding:8px 14px;max-width:min(100%,900px);max-height:9em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;background:var(--panel);border:1px solid var(--accent);border-radius:10px;box-shadow:0 8px 24px #0005;font-size:16px;line-height:1.6;overflow-wrap:anywhere}
@@ -210,7 +212,7 @@ header #mic[aria-pressed=true]{color:#ff5d55}
 #looks{width:auto;max-width:calc(100vw - 16px)}
 #looks>div{min-width:210px}
 #looks:popover-open{display:grid;grid-template-columns:auto auto;gap:0 14px;align-items:start}
-#looks #direction{grid-column:1/-1}
+#looks :is(#direction,#check){grid-column:1/-1}
 @media (max-width:760px){#looks:popover-open{grid-template-columns:1fr}}
 .sign{font-family:var(--emoji-all,SystemEmoji),var(--fa,VazirmatnGrid),Menlo,"SF Mono",Consolas,"DejaVu Sans Mono",monospace}
 .tab .name,#said p{font-family:system-ui,var(--emoji,SystemEmoji),Vazirmatn,sans-serif}

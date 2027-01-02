@@ -19,7 +19,7 @@ from . import config as settings
 from . import notes
 from . import search
 from . import sessions as saved_sessions
-from . import voice
+from . import correct, voice
 
 STATIC = Path(__file__).resolve().parent / "static"
 SOCKET = os.environ.get("WEBTERM_TMUX_SOCKET")      # for tests
@@ -243,6 +243,16 @@ async def voice_key(request):
     except voice.VoiceError as e:
         return JSONResponse({"error": str(e)}, 400)
     return JSONResponse({"ok": True})
+
+
+async def correct_text(request):
+    text = (await read_json(request) or {}).get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > correct.TEXT_MAX:
+        return JSONResponse({"error": "The message is too long to correct" if isinstance(text, str) and text.strip() else "Bad request"}, 400)
+    try:
+        return JSONResponse({"text": await asyncio.to_thread(correct.correct, text)})
+    except voice.VoiceError as e:
+        return JSONResponse({"error": str(e), "key": isinstance(e, voice.KeyProblem)}, 502)
 
 
 async def live_voice(ws):
@@ -575,6 +585,7 @@ def make_app(config):
         Route("/api/voice", has_voice, methods=["GET"]),
         Route("/api/voice", write_voice, methods=["POST"]),
         Route("/api/voice/key", voice_key, methods=["POST"]),
+        Route("/api/correct", correct_text, methods=["POST"]),
         Route("/api/notes", get_notes, methods=["GET"]),
         Route("/api/notes", save_notes, methods=["POST"]),
         WebSocketRoute("/ws", terminal),
